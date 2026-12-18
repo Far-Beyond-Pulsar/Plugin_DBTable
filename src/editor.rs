@@ -17,6 +17,8 @@ use ui::{
     v_flex, ActiveTheme, Disableable, Icon, IconName, Sizable, StyledExt,
 };
 
+mod sharing;
+
 #[derive(Clone, Debug)]
 pub enum DataTableEvent {
     TableOpened(String),
@@ -56,6 +58,9 @@ pub struct DataTableEditor {
     workspace_initialized: bool,
     /// Track which databases are expanded (using database name as key)
     expanded_databases: HashMap<String, bool>,
+    /// The session: carets in cells, and the watch on the database file.
+    share: ui::collab::ModelShare,
+    _database_events: Task<()>,
 }
 
 impl DataTableEditor {
@@ -72,6 +77,8 @@ impl DataTableEditor {
             )
         });
 
+        let (share, database_events) = sharing::join(window, cx);
+
         Self {
             db,
             available_tables: Vec::new(),
@@ -83,6 +90,8 @@ impl DataTableEditor {
             workspace: Some(workspace),
             workspace_initialized: false,
             expanded_databases: HashMap::new(),
+            share,
+            _database_events: database_events,
         }
     }
 
@@ -114,6 +123,8 @@ impl DataTableEditor {
             expanded_databases.insert(db_name.to_string(), true);
         }
 
+        let (share, database_events) = sharing::join(window, cx);
+
         Ok(Self {
             db,
             available_tables,
@@ -125,6 +136,8 @@ impl DataTableEditor {
             workspace: Some(workspace),
             workspace_initialized: false,
             expanded_databases,
+            share,
+            _database_events: database_events,
         })
     }
 
@@ -281,6 +294,8 @@ impl DataTableEditor {
             table.sortable = true;
             table
         });
+
+        self.follow_cell_carets(&table_view, window, cx);
 
         let tab_type = TabType::Table {
             name: table_name.clone(),

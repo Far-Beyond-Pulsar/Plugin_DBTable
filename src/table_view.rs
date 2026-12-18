@@ -5,7 +5,7 @@ use crate::{
 use gpui::{prelude::*, *};
 use std::ops::Range;
 use ui::{
-    input::{InputState, TabSize, TextInput},
+    input::{Escape, InputEvent, InputState, TabSize, TextInput},
     table::{Column, ColumnSort, Table, TableDelegate},
     ActiveTheme, StyledExt,
 };
@@ -15,6 +15,8 @@ pub struct DataTableState {
     pub selected_row: Option<usize>,
     pub selected_rows: Vec<usize>, // Multi-select support
     pub edit_input: Option<Entity<InputState>>,
+    /// The text the edited cell started with; unchanged text is not written.
+    pub edit_original: String,
     pub filter_text: String,
     pub validation_error: Option<String>,
     pub show_only_modified: bool,
@@ -64,6 +66,7 @@ impl DataTableView {
                 selected_row: None,
                 selected_rows: Vec::new(),
                 edit_input: None,
+                edit_original: String::new(),
                 filter_text: String::new(),
                 validation_error: None,
                 show_only_modified: false,
@@ -102,26 +105,57 @@ impl DataTableView {
         window: &mut Window,
         cx: &mut Context<Table<Self>>,
     ) {
-        if let Some(row) = self.rows.get(row_idx) {
-            if col_idx > 0 && col_idx <= self.schema.fields.len() {
-                let cell_idx = col_idx - 1;
-                if let Some(cell) = row.cells.get(cell_idx) {
-                    // Create an input state for editing
-                    let edit_input = cx.new(|cx| {
-                        let mut state = InputState::new(window, cx).tab_size(TabSize {
-                            tab_size: 4,
-                            hard_tabs: false,
-                        });
-                        state.set_value(&cell.display, window, cx);
-                        state
-                    });
-
-                    self.state.editing_cell = Some((row_idx, col_idx));
-                    self.state.edit_input = Some(edit_input);
-                    self.state.validation_error = None;
-                }
-            }
+        // Committing the previous cell can reorder or filter the rows.
+        let Some(id) = self.row_id(row_idx) else {
+            return;
+        };
+        if let Err(e) = self.save_editing_cell(cx) {
+            tracing::error!("Failed to save the cell: {e}");
         }
+        let Some(row_idx) = self.rows.iter().position(|row| row.id == id) else {
+            return;
+        };
+        let Some(display) = col_idx
+            .checked_sub(1)
+            .and_then(|cell| self.rows[row_idx].cells.get(cell))
+            .map(|cell| cell.display.clone())
+        else {
+            return;
+        };
+
+        let edit_input = cx.new(|cx| {
+            let mut state = InputState::new(window, cx).tab_size(TabSize {
+                tab_size: 4,
+                hard_tabs: false,
+            });
+            state.set_value(&display, window, cx);
+            state
+        });
+        cx.subscribe_in(
+            &edit_input,
+            window,
+            |table: &mut Table<Self>, input, event: &InputEvent, _window, cx| {
+                if !matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    return;
+                }
+                let delegate = table.delegate_mut();
+                // A replaced input loses focus after its cell was committed.
+                if delegate.state.edit_input.as_ref() != Some(input) {
+                    return;
+                }
+                if let Err(e) = delegate.save_editing_cell(cx) {
+                    tracing::error!("Failed to save the cell: {e}");
+                }
+                cx.notify();
+            },
+        )
+        .detach();
+        edit_input.update(cx, |input, cx| input.focus(window, cx));
+
+        self.state.editing_cell = Some((row_idx, col_idx));
+        self.state.edit_input = Some(edit_input);
+        self.state.edit_original = display;
+        self.state.validation_error = None;
     }
 
     pub fn validate_cell_value(
@@ -168,6 +202,65 @@ impl DataTableView {
         self.rows = self.db.fetch_rows(&self.table_name, offset, limit)?;
         self.total_rows = self.db.get_row_count(&self.table_name)?;
         Ok(())
+    }
+
+    /// Reads the table again after someone else wrote it, keeping the selection
+    /// and the cell being edited on the same rows. `true` if the columns changed.
+    pub fn refresh_after_remote(&mut self) -> anyhow::Result<bool> {
+        let selected = self.state.selected_row.and_then(|row| self.row_id(row));
+        let editing = self
+            .state
+            .editing_cell
+            .and_then(|(row, col)| self.row_id(row).map(|id| (id, col)));
+
+        let mut columns_changed = false;
+        if let Some(schema) = self.db.get_schema(&self.table_name) {
+            let names = |s: &TypeSchema| -> Vec<String> {
+                s.fields.iter().map(|f| f.name.clone()).collect()
+            };
+            if names(&schema) != names(&self.schema) {
+                self.columns.truncate(1);
+                for field in &schema.fields {
+                    self.columns
+                        .push(Column::new(&field.name, &field.name).width(150.).sortable());
+                }
+                self.schema = schema;
+                columns_changed = true;
+            }
+        }
+
+        if self.state.filter_text.is_empty() {
+            let loaded = self.rows.len().max(100);
+            self.refresh_rows(0, loaded)?;
+        } else {
+            self.set_filter(self.state.filter_text.clone())?;
+        }
+
+        let at = |rows: &[RowData], id: i64| rows.iter().position(|row| row.id == id);
+        self.state.selected_row = selected.and_then(|id| at(&self.rows, id));
+        self.state.selected_rows.clear();
+        match editing.and_then(|(id, col)| at(&self.rows, id).map(|row| (row, col))) {
+            Some(cell) if !columns_changed => self.state.editing_cell = Some(cell),
+            _ => self.cancel_edit(),
+        }
+        Ok(columns_changed)
+    }
+
+    fn row_id(&self, row: usize) -> Option<i64> {
+        self.rows.get(row).map(|row| row.id)
+    }
+
+    /// The cell input being edited and its name in the shared document.
+    pub fn caret_target(&self) -> Option<(Entity<InputState>, String)> {
+        let (row, col) = self.state.editing_cell?;
+        let field = self.schema.fields.get(col.checked_sub(1)?)?;
+        let name = format!(
+            "tables/{}/rows/{}/{}",
+            self.table_name,
+            self.row_id(row)?,
+            field.name
+        );
+        Some((self.state.edit_input.clone()?, name))
     }
 
     pub fn add_new_row(&mut self) -> anyhow::Result<()> {
@@ -221,35 +314,47 @@ impl DataTableView {
         Ok(())
     }
 
+    /// Writes the edited cell and ends the edit. On failure the cell stays in
+    /// edit mode and shows the reason.
     pub fn save_editing_cell(&mut self, cx: &App) -> anyhow::Result<()> {
-        if let (Some((row_idx, col_idx)), Some(ref edit_input)) =
-            (self.state.editing_cell, &self.state.edit_input)
-        {
-            let value_str = edit_input.read(cx).value().to_string();
+        let (Some((row_idx, col_idx)), Some(edit_input)) =
+            (self.state.editing_cell, self.state.edit_input.clone())
+        else {
+            return Ok(());
+        };
+        let value_str = edit_input.read(cx).value().to_string();
+        if value_str == self.state.edit_original {
+            self.cancel_edit();
+            return Ok(());
+        }
 
-            // Validate the value
-            match self.validate_cell_value(col_idx, &value_str) {
-                Ok(value) => {
-                    if let Some(row) = self.rows.get(row_idx) {
-                        if col_idx > 0 && col_idx <= self.schema.fields.len() {
-                            let field = &self.schema.fields[col_idx - 1];
-                            self.db
-                                .update_cell(&self.table_name, row.id, &field.name, value)?;
-                            self.refresh_rows(0, 100)?;
-                        }
-                    }
-
-                    self.state.editing_cell = None;
-                    self.state.edit_input = None;
-                    self.state.validation_error = None;
-                }
-                Err(err) => {
-                    self.state.validation_error = Some(err);
-                    return Err(anyhow::anyhow!("Validation error"));
-                }
+        let value = match self.validate_cell_value(col_idx, &value_str) {
+            Ok(value) => value,
+            Err(err) => {
+                self.state.validation_error = Some(err.clone());
+                return Err(anyhow::anyhow!(err));
+            }
+        };
+        if let (Some(id), Some(field)) = (
+            self.row_id(row_idx),
+            col_idx.checked_sub(1).and_then(|i| self.schema.fields.get(i)),
+        ) {
+            if let Err(e) = self
+                .db
+                .update_cell(&self.table_name, id, &field.name, value)
+            {
+                self.state.validation_error = Some(e.to_string());
+                return Err(e);
             }
         }
-        Ok(())
+        self.cancel_edit();
+
+        if self.state.filter_text.is_empty() {
+            let loaded = self.rows.len().max(100);
+            self.refresh_rows(0, loaded)
+        } else {
+            self.set_filter(self.state.filter_text.clone())
+        }
     }
 
     pub fn cancel_edit(&mut self) {
@@ -408,6 +513,10 @@ impl TableDelegate for DataTableView {
                             .w_full()
                             .h_full()
                             .relative()
+                            .on_action(cx.listener(|table, _: &Escape, _, cx| {
+                                table.delegate_mut().cancel_edit();
+                                cx.notify();
+                            }))
                             .child(
                                 div()
                                     .size_full()

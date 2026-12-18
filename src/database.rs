@@ -4,6 +4,7 @@ use parking_lot::RwLock;
 use rusqlite::{params, Connection, Row, ToSql};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 #[derive(Debug, Clone)]
@@ -55,15 +56,18 @@ pub struct RowData {
 pub struct DatabaseManager {
     connection: Arc<RwLock<Connection>>,
     schemas: Arc<RwLock<HashMap<String, TypeSchema>>>,
+    /// The database file; `None` in memory.
+    path: Option<PathBuf>,
 }
 
 impl DatabaseManager {
     pub fn new(path: impl AsRef<std::path::Path>) -> Result<Self> {
-        let connection = Connection::open(path)?;
+        let connection = Connection::open(path.as_ref())?;
 
         Ok(Self {
             connection: Arc::new(RwLock::new(connection)),
             schemas: Arc::new(RwLock::new(HashMap::new())),
+            path: Some(path.as_ref().to_path_buf()),
         })
     }
 
@@ -73,15 +77,46 @@ impl DatabaseManager {
         Ok(Self {
             connection: Arc::new(RwLock::new(connection)),
             schemas: Arc::new(RwLock::new(HashMap::new())),
+            path: None,
         })
+    }
+
+    /// A change to the database: refused while a session holds this copy
+    /// read-only, and sent to the others once made.
+    fn write<T>(&self, change: impl FnOnce() -> Result<T>) -> Result<T> {
+        match &self.path {
+            Some(path) => engine_fs::sync::external_write(path, change),
+            None => change(),
+        }
+    }
+
+    /// Opens the file again, for every view sharing this manager: someone else's
+    /// copy may have replaced it.
+    pub fn reopen(&self) -> Result<()> {
+        if let Some(path) = &self.path {
+            let fresh = Connection::open(path)?;
+            *self.connection.write() = fresh;
+        }
+        Ok(())
+    }
+
+    /// Whether running `sql` changes nothing.
+    pub fn is_readonly(&self, sql: &str) -> bool {
+        let connection = self.connection.read();
+        let readonly = connection.prepare(sql).is_ok_and(|s| s.readonly());
+        readonly
     }
 
     pub fn register_type(&self, schema: TypeSchema) -> Result<()> {
         let create_sql = schema.to_create_table_sql();
 
-        {
-            let conn = self.connection.write();
-            conn.execute(&create_sql, [])?;
+        // Registering an existing table changes nothing, and must work on a
+        // read-only copy.
+        if !self.list_tables()?.contains(&schema.table_name) {
+            self.write(|| {
+                self.connection.write().execute(&create_sql, [])?;
+                Ok(())
+            })?;
         }
 
         {
@@ -266,7 +301,6 @@ impl DatabaseManager {
             table_name, field_names, placeholders
         );
 
-        let conn = self.connection.write();
         let params: Vec<Box<dyn ToSql>> = values
             .iter()
             .map(|v| {
@@ -289,8 +323,11 @@ impl DatabaseManager {
             })
             .collect();
 
-        conn.execute(&sql, rusqlite::params_from_iter(params.iter()))?;
-        Ok(conn.last_insert_rowid())
+        self.write(|| {
+            let conn = self.connection.write();
+            conn.execute(&sql, rusqlite::params_from_iter(params.iter()))?;
+            Ok(conn.last_insert_rowid())
+        })
     }
 
     pub fn update_cell(
@@ -318,37 +355,29 @@ impl DatabaseManager {
             _ => Box::new(value.to_string()),
         };
 
-        let conn = self.connection.write();
-        conn.execute(&sql, params![&param, row_id])?;
-        Ok(())
+        self.write(|| {
+            self.connection.write().execute(&sql, params![&param, row_id])?;
+            Ok(())
+        })
     }
 
     pub fn delete_row(&self, table_name: &str, row_id: i64) -> Result<()> {
         let sql = format!("DELETE FROM {} WHERE id = ?", table_name);
-        let conn = self.connection.write();
-        conn.execute(&sql, params![row_id])?;
-        Ok(())
+        self.write(|| {
+            self.connection.write().execute(&sql, params![row_id])?;
+            Ok(())
+        })
     }
 
     pub fn execute_query(&self, sql: &str) -> Result<Vec<Vec<CellValue>>> {
         let conn = self.connection.read();
         let mut stmt = conn.prepare(sql)?;
         let column_count = stmt.column_count();
-
-        let rows = stmt.query_map([], |row| {
-            let mut cells = Vec::new();
-            for i in 0..column_count {
-                cells.push(CellValue::from_row(row, i).unwrap());
-            }
-            Ok(cells)
-        })?;
-
-        let mut result = Vec::new();
-        for row in rows {
-            result.push(row?);
+        if stmt.readonly() {
+            collect(&mut stmt, column_count)
+        } else {
+            self.write(|| collect(&mut stmt, column_count))
         }
-
-        Ok(result)
     }
 
     pub fn get_foreign_key_options(&self, table_name: &str) -> Result<Vec<(i64, String)>> {
@@ -389,11 +418,29 @@ impl DatabaseManager {
     }
 }
 
+fn collect(stmt: &mut rusqlite::Statement<'_>, column_count: usize) -> Result<Vec<Vec<CellValue>>> {
+    let rows = stmt.query_map([], |row| {
+        let mut cells = Vec::new();
+        for i in 0..column_count {
+            cells.push(CellValue::from_row(row, i).unwrap());
+        }
+        Ok(cells)
+    })?;
+
+    let mut result = Vec::new();
+    for row in rows {
+        result.push(row?);
+    }
+
+    Ok(result)
+}
+
 impl Clone for DatabaseManager {
     fn clone(&self) -> Self {
         Self {
             connection: self.connection.clone(),
             schemas: self.schemas.clone(),
+            path: self.path.clone(),
         }
     }
 }

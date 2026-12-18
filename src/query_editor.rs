@@ -23,6 +23,8 @@ pub struct QueryEditor {
     focus_handle: FocusHandle,
     show_schema_sidebar: bool,
     available_tables: Vec<String>,
+    /// The query behind the results shown, run again when the database changes.
+    ran: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -197,6 +199,7 @@ impl QueryEditor {
             focus_handle: cx.focus_handle(),
             show_schema_sidebar: true,
             available_tables,
+            ran: None,
         }
     }
 
@@ -283,6 +286,7 @@ impl QueryEditor {
                     table
                 });
 
+                self.ran = Some(query);
                 self.results = Some(result);
                 self.results_table = Some(results_table);
             }
@@ -297,7 +301,50 @@ impl QueryEditor {
         Ok(())
     }
 
+    /// Runs the shown query again in place, keeping the scroll. Only a query
+    /// that writes nothing: others' changes must not make this editor write.
+    pub(crate) fn refresh_results(&mut self, cx: &mut Context<Self>) {
+        self.available_tables = self.db.list_tables().unwrap_or_default();
+        let Some(sql) = self.ran.clone().filter(|sql| self.db.is_readonly(sql)) else {
+            return;
+        };
+        let start = std::time::Instant::now();
+        let rows = match self.db.execute_query(&sql) {
+            Ok(rows) => rows,
+            Err(e) => {
+                self.error = Some(format!("Query error: {}", e));
+                self.results = None;
+                self.results_table = None;
+                cx.notify();
+                return;
+            }
+        };
+        let result = QueryResult {
+            columns: (0..rows.first().map_or(0, Vec::len))
+                .map(|i| format!("Column {}", i + 1))
+                .collect(),
+            row_count: rows.len(),
+            rows,
+            execution_time_ms: start.elapsed().as_millis() as u64,
+        };
+        if let Some(table) = &self.results_table {
+            table.update(cx, |table, cx| {
+                let delegate = table.delegate_mut();
+                if delegate.result.columns.len() == result.columns.len() {
+                    delegate.result = result.clone();
+                } else {
+                    *delegate = QueryResultsTableView::new(result.clone());
+                    table.refresh(cx);
+                }
+                cx.notify();
+            });
+        }
+        self.results = Some(result);
+        cx.notify();
+    }
+
     pub fn clear_results(&mut self) {
+        self.ran = None;
         self.results = None;
         self.results_table = None;
         self.error = None;
@@ -694,6 +741,13 @@ impl QueryEditorView {
     pub fn new(db: DatabaseManager, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let editor = cx.new(|cx| QueryEditor::new(db, window, cx));
         Self { editor }
+    }
+}
+
+impl QueryEditorView {
+    pub(crate) fn refresh_results(&mut self, cx: &mut Context<Self>) {
+        self.editor.update(cx, |editor, cx| editor.refresh_results(cx));
+        cx.notify();
     }
 }
 
