@@ -127,9 +127,9 @@ impl IntoElement for CellEditorView {
                         .iter()
                         .find(|(opt_id, _)| *opt_id == *id)
                         .map(|(_, label)| label.clone())
-                        .unwrap_or_else(|| format!("ID: {}", id))
+                        .unwrap_or_else(|| rust_i18n::t!("Table.Cell.Id", id = id).to_string())
                 } else {
-                    "None".to_string()
+                    rust_i18n::t!("Table.Cell.None").to_string()
                 };
                 div().child(display)
             }

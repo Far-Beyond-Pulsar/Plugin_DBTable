@@ -1,0 +1,53 @@
+# Table Editor translations - zh-CN
+
+Table.Title: 表编辑器
+Table.FileType.Database: SQLite 数据库 (%{extension})
+Table.Task.OpenDatabase: 打开数据库
+Table.Task.ReadingTables: 正在读取表
+Table.Load.Opening: 正在打开数据库…
+Table.Load.Failed: 无法打开此数据库：%{error}
+Table.Stats.NoSelection: 未选择表
+Table.Stats.Total: 共 %{count} 行 | 虚拟滚动（无限）
+Table.Toolbar.AddRow: 添加行
+Table.Toolbar.Duplicate: 复制行
+Table.Toolbar.DuplicateTooltip: 复制所选行
+Table.Toolbar.Delete: 删除
+Table.Toolbar.CopyAsSql: 复制为 SQL
+Table.Toolbar.CopyAsSqlTooltip: 将所选行复制为 INSERT 语句
+Table.Toolbar.Refresh: 刷新
+Table.Toolbar.NewQuery: 新建查询
+Table.Sidebar.InMemory: 内存数据库
+Table.Sidebar.Explorer: 数据库资源管理器
+Table.Panel.Database: 数据库
+Table.Panel.Query: 查询 %{number}
+Table.Panel.Welcome: 欢迎
+Table.Welcome.Heading: 欢迎使用数据库编辑器
+Table.Welcome.Hint: 从侧边栏选择一个表，或新建查询
+Table.Cell.Empty: 空
+Table.Cell.None: 无
+Table.Cell.Id: ID：%{id}
+Table.Validation.InvalidColumn: 列索引无效
+Table.Validation.Integer: "'%{value}' 不是有效的整数"
+Table.Validation.Number: "'%{value}' 不是有效的数字"
+Table.Validation.Boolean: "'%{value}' 不是有效的布尔值（请使用 true/false）"
+Table.Query.Title: SQL 查询编辑器
+Table.Query.ToggleSchema: 显示/隐藏架构浏览器
+Table.Query.Executing: 正在执行...
+Table.Query.Execute: 执行
+Table.Query.ExecuteTooltip: 执行查询（F5 或 Ctrl+Enter）
+Table.Query.Clear: 清除
+Table.Query.ClearTooltip: 清除结果
+Table.Query.Save: 保存
+Table.Query.SaveTooltip: 将查询保存到历史记录
+Table.Query.ExportCsv: 导出 CSV
+Table.Query.ExportCsvTooltip: 将结果导出为 CSV
+Table.Query.ExportJson: 导出 JSON
+Table.Query.ExportJsonTooltip: 将结果导出为 JSON
+Table.Query.Summary: 📊 %{rows} 行，用时 %{ms} ms
+Table.Query.Error: 查询错误：%{error}
+Table.Query.ErrorHeading: ❌ 查询错误
+Table.Query.ReadyHeading: 💻 准备执行查询
+Table.Query.ReadyHint: 按 F5 或点击“执行”运行 SQL 查询
+Table.Schema.Heading: 数据库架构
+Table.Schema.History: 查询历史
+Table.Results.Column: 列 %{number}
