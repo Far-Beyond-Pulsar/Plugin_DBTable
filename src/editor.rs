@@ -1,10 +1,11 @@
 use crate::{
-    database::DatabaseManager,
+    database::{DatabaseManager, ReadDatabase},
     query_editor::QueryEditorView,
     reflection::TypeSchema,
     table_view::DataTableView,
     workspace_panels::{QueryPanelWrapper, TablePanelWrapper, WelcomePanelWrapper},
 };
+use editor_task_queue::{TaskDescription, TaskDuration};
 use gpui::{prelude::*, *};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -18,6 +19,8 @@ use ui::{
 };
 
 mod sharing;
+
+use ui_common::in_task::InTask as _;
 
 #[derive(Clone, Debug)]
 pub enum DataTableEvent {
@@ -61,6 +64,14 @@ pub struct DataTableEditor {
     /// The session: carets in cells, and the watch on the database file.
     share: ui::collab::ModelShare,
     _database_events: Task<()>,
+    /// Why there is no database to show: it is being read, or could not be.
+    unloaded: Option<Unloaded>,
+    load: Option<Task<()>>,
+}
+
+enum Unloaded {
+    Reading,
+    Failed(String),
 }
 
 impl DataTableEditor {
@@ -92,53 +103,42 @@ impl DataTableEditor {
             expanded_databases: HashMap::new(),
             share,
             _database_events: database_events,
+            unloaded: None,
+            load: None,
         }
     }
 
-    pub fn open_database(
-        path: PathBuf,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> anyhow::Result<Self> {
-        let db = DatabaseManager::new(&path)?;
-
-        // Auto-discover schemas from existing tables
-        db.introspect_and_register_schemas()?;
-
-        let available_tables = db.list_tables()?;
-
-        // Create internal workspace for table/query tabs
-        let workspace = cx.new(|cx| {
-            ui::workspace::Workspace::new_with_channel(
-                "table-editor-workspace",
-                DockChannel(5), // Unique channel for table editor
-                window,
-                cx,
-            )
-        });
-
+    /// The editor of the database at `path`, which is opened and read in an
+    /// editor task. Until then, or if it fails, the tab only says so.
+    pub fn open_database(path: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut this = Self::new(window, cx);
         // Initialize with database expanded by default
-        let mut expanded_databases = HashMap::new();
         if let Some(db_name) = path.file_stem().and_then(|s| s.to_str()) {
-            expanded_databases.insert(db_name.to_string(), true);
+            this.expanded_databases.insert(db_name.to_string(), true);
         }
-
-        let (share, database_events) = sharing::join(window, cx);
-
-        Ok(Self {
-            db,
-            available_tables,
-            open_tabs: Vec::new(),
-            active_tab_idx: None,
-            next_tab_id: 0,
-            database_path: Some(path),
-            focus_handle: cx.focus_handle(),
-            workspace: Some(workspace),
-            workspace_initialized: false,
-            expanded_databases,
-            share,
-            _database_events: database_events,
-        })
+        this.database_path = Some(path.clone());
+        this.unloaded = Some(Unloaded::Reading);
+        this.load = Some(cx.in_task(
+            TaskDescription::new("Open database", "table editor", TaskDuration::Short),
+            move |ctx| {
+                ctx.set_phase("Reading tables");
+                ReadDatabase::read(path).map_err(|e| e.to_string())
+            },
+            |this: &mut Self, read, cx| {
+                match read {
+                    Ok(read) => {
+                        (this.db, this.available_tables) = read.into_manager();
+                        this.unloaded = None;
+                    }
+                    Err(error) => {
+                        tracing::error!("Failed to open database: {error}");
+                        this.unloaded = Some(Unloaded::Failed(error));
+                    }
+                }
+                cx.notify();
+            },
+        ));
+        this
     }
 
     pub fn register_type_schema(&mut self, schema: TypeSchema) -> anyhow::Result<()> {
@@ -787,6 +787,27 @@ impl EventEmitter<DataTableEvent> for DataTableEditor {}
 
 impl Render for DataTableEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(state) = &self.unloaded {
+            let (text, color) = match state {
+                Unloaded::Reading => (
+                    "Opening the database\u{2026}".to_string(),
+                    cx.theme().muted_foreground,
+                ),
+                Unloaded::Failed(error) => (
+                    format!("Could not open this database: {error}"),
+                    cx.theme().danger,
+                ),
+            };
+            return v_flex()
+                .size_full()
+                .items_center()
+                .justify_center()
+                .p_4()
+                .bg(cx.theme().background)
+                .text_color(color)
+                .child(text)
+                .into_any_element();
+        }
         // Initialize workspace on first render
         self.initialize_workspace_once(window, cx);
 
@@ -807,6 +828,7 @@ impl Render for DataTableEditor {
                         }),
                 ),
             )
+            .into_any_element()
     }
 }
 
@@ -819,5 +841,5 @@ pub fn create_data_table_editor_with_db(
     window: &mut Window,
     cx: &mut App,
 ) -> anyhow::Result<Entity<DataTableEditor>> {
-    Ok(cx.new(|cx| DataTableEditor::open_database(path, window, cx).unwrap()))
+    Ok(cx.new(|cx| DataTableEditor::open_database(path, window, cx)))
 }

@@ -109,10 +109,7 @@ impl EditorPluginEditor for TableEditorPlugin {
     fn register_editors(&'static self, registry: &mut EditorFactoryRegistry) {
         registry.register_fn(EditorId::new("table-editor"), |file_path, window, cx| {
             let panel = cx.new(|cx| {
-                DataTableEditor::open_database(file_path.clone(), window, cx).unwrap_or_else(|e| {
-                    tracing::error!("Failed to open database: {}", e);
-                    DataTableEditor::new(window, cx)
-                })
+                DataTableEditor::open_database(file_path.clone(), window, cx)
             });
 
             let panel_arc: Arc<dyn ui::dock::PanelView> = Arc::new(panel);
