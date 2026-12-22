@@ -1,0 +1,53 @@
+# Table Editor translations - en
+
+Table.Title: Table Editor
+Table.FileType.Database: SQLite Database (%{extension})
+Table.Task.OpenDatabase: Open database
+Table.Task.ReadingTables: Reading tables
+Table.Load.Opening: Opening the database…
+Table.Load.Failed: "Could not open this database: %{error}"
+Table.Stats.NoSelection: No table selected
+Table.Stats.Total: "Total: %{count} rows | Virtual Scrolling (infinite)"
+Table.Toolbar.AddRow: Add Row
+Table.Toolbar.Duplicate: Duplicate
+Table.Toolbar.DuplicateTooltip: Duplicate selected row
+Table.Toolbar.Delete: Delete
+Table.Toolbar.CopyAsSql: Copy as SQL
+Table.Toolbar.CopyAsSqlTooltip: Copy selected row as INSERT statement
+Table.Toolbar.Refresh: Refresh
+Table.Toolbar.NewQuery: New Query
+Table.Sidebar.InMemory: In-Memory Database
+Table.Sidebar.Explorer: Database Explorer
+Table.Panel.Database: Database
+Table.Panel.Query: Query %{number}
+Table.Panel.Welcome: Welcome
+Table.Welcome.Heading: Welcome to Database Editor
+Table.Welcome.Hint: Select a table from the sidebar or create a new query
+Table.Cell.Empty: empty
+Table.Cell.None: None
+Table.Cell.Id: "ID: %{id}"
+Table.Validation.InvalidColumn: Invalid column index
+Table.Validation.Integer: "'%{value}' is not a valid integer"
+Table.Validation.Number: "'%{value}' is not a valid number"
+Table.Validation.Boolean: "'%{value}' is not a valid boolean (use true/false)"
+Table.Query.Title: SQL Query Editor
+Table.Query.ToggleSchema: Toggle Schema Browser
+Table.Query.Executing: Executing...
+Table.Query.Execute: Execute
+Table.Query.ExecuteTooltip: Execute Query (F5 or Ctrl+Enter)
+Table.Query.Clear: Clear
+Table.Query.ClearTooltip: Clear Results
+Table.Query.Save: Save
+Table.Query.SaveTooltip: Save Query to History
+Table.Query.ExportCsv: Export CSV
+Table.Query.ExportCsvTooltip: Export Results to CSV
+Table.Query.ExportJson: Export JSON
+Table.Query.ExportJsonTooltip: Export Results to JSON
+Table.Query.Summary: 📊 %{rows} rows in %{ms} ms
+Table.Query.Error: "Query error: %{error}"
+Table.Query.ErrorHeading: ❌ Query Error
+Table.Query.ReadyHeading: 💻 Ready to execute query
+Table.Query.ReadyHint: Press F5 or click Execute to run your SQL query
+Table.Schema.Heading: Database Schema
+Table.Schema.History: Query History
+Table.Results.Column: Column %{number}

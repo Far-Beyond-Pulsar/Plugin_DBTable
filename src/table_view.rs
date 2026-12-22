@@ -3,6 +3,7 @@ use crate::{
     reflection::TypeSchema,
 };
 use gpui::{prelude::*, *};
+use rust_i18n::t;
 use std::ops::Range;
 use ui::{
     input::{Escape, InputEvent, InputState, TabSize, TextInput},
@@ -164,7 +165,7 @@ impl DataTableView {
         value: &str,
     ) -> Result<serde_json::Value, String> {
         if col_idx == 0 || col_idx > self.schema.fields.len() {
-            return Err("Invalid column index".to_string());
+            return Err(t!("Table.Validation.InvalidColumn").to_string());
         }
 
         let field = &self.schema.fields[col_idx - 1];
@@ -173,20 +174,17 @@ impl DataTableView {
             crate::reflection::SqlType::Integer => value
                 .parse::<i64>()
                 .map(|v| serde_json::Value::Number(v.into()))
-                .map_err(|_| format!("'{}' is not a valid integer", value)),
+                .map_err(|_| t!("Table.Validation.Integer", value = value).to_string()),
             crate::reflection::SqlType::Real => value
                 .parse::<f64>()
                 .ok()
                 .and_then(|v| serde_json::Number::from_f64(v))
                 .map(serde_json::Value::Number)
-                .ok_or_else(|| format!("'{}' is not a valid number", value)),
+                .ok_or_else(|| t!("Table.Validation.Number", value = value).to_string()),
             crate::reflection::SqlType::Boolean => match value.to_lowercase().as_str() {
                 "true" | "1" | "yes" | "t" | "y" => Ok(serde_json::Value::Bool(true)),
                 "false" | "0" | "no" | "f" | "n" => Ok(serde_json::Value::Bool(false)),
-                _ => Err(format!(
-                    "'{}' is not a valid boolean (use true/false)",
-                    value
-                )),
+                _ => Err(t!("Table.Validation.Boolean", value = value).to_string()),
             },
             _ => {
                 if field.nullable && value.trim().is_empty() {
@@ -337,7 +335,9 @@ impl DataTableView {
         };
         if let (Some(id), Some(field)) = (
             self.row_id(row_idx),
-            col_idx.checked_sub(1).and_then(|i| self.schema.fields.get(i)),
+            col_idx
+                .checked_sub(1)
+                .and_then(|i| self.schema.fields.get(i)),
         ) {
             if let Err(e) = self
                 .db
@@ -413,10 +413,7 @@ impl DataTableView {
     }
 
     pub fn get_table_stats(&self) -> String {
-        format!(
-            "Total: {} rows | Virtual Scrolling (infinite)",
-            self.total_rows
-        )
+        t!("Table.Stats.Total", count = self.total_rows).to_string()
     }
 }
 
@@ -573,9 +570,13 @@ impl TableDelegate for DataTableView {
                     }))
                     .hover(|this| this.bg(cx.theme().muted.opacity(0.5)))
                     .when(display.is_empty() || display == "NULL", |this| {
-                        this.text_color(cx.theme().muted_foreground)
-                            .italic()
-                            .child(if display.is_empty() { "empty" } else { "NULL" })
+                        this.text_color(cx.theme().muted_foreground).italic().child(
+                            if display.is_empty() {
+                                t!("Table.Cell.Empty").to_string()
+                            } else {
+                                "NULL".to_string()
+                            },
+                        )
                     })
                     .when(!display.is_empty() && display != "NULL", |this| {
                         this.child(display)

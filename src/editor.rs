@@ -7,6 +7,7 @@ use crate::{
 };
 use editor_task_queue::{TaskDescription, TaskDuration};
 use gpui::{prelude::*, *};
+use rust_i18n::t;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use ui::{
@@ -37,7 +38,7 @@ enum TabType {
         view: Entity<Table<DataTableView>>,
     },
     Query {
-        name: String,
+        number: usize,
         view: Entity<QueryEditorView>,
     },
 }
@@ -119,9 +120,13 @@ impl DataTableEditor {
         this.database_path = Some(path.clone());
         this.unloaded = Some(Unloaded::Reading);
         this.load = Some(cx.in_task(
-            TaskDescription::new("Open database", "table editor", TaskDuration::Short),
+            TaskDescription::new(
+                t!("Table.Task.OpenDatabase").to_string(),
+                "table editor",
+                TaskDuration::Short,
+            ),
             move |ctx| {
-                ctx.set_phase("Reading tables");
+                ctx.set_phase(t!("Table.Task.ReadingTables").to_string());
                 ReadDatabase::read(path).map_err(|e| e.to_string())
             },
             |this: &mut Self, read, cx| {
@@ -165,9 +170,8 @@ impl DataTableEditor {
                             cx.new(|cx| TablePanelWrapper::new(name.clone(), view.clone(), cx));
                         std::sync::Arc::new(panel)
                     }
-                    TabType::Query { name, view } => {
-                        let panel =
-                            cx.new(|cx| QueryPanelWrapper::new(name.clone(), view.clone(), cx));
+                    TabType::Query { number, view } => {
+                        let panel = cx.new(|cx| QueryPanelWrapper::new(*number, view.clone(), cx));
                         std::sync::Arc::new(panel)
                     }
                 };
@@ -231,10 +235,9 @@ impl DataTableEditor {
                                 std::sync::Arc::new(panel)
                                     as std::sync::Arc<dyn ui::dock::PanelView>
                             }
-                            TabType::Query { name, view } => {
-                                let panel = cx.new(|cx| {
-                                    QueryPanelWrapper::new(name.clone(), view.clone(), cx)
-                                });
+                            TabType::Query { number, view } => {
+                                let panel =
+                                    cx.new(|cx| QueryPanelWrapper::new(*number, view.clone(), cx));
                                 std::sync::Arc::new(panel)
                                     as std::sync::Arc<dyn ui::dock::PanelView>
                             }
@@ -324,7 +327,7 @@ impl DataTableEditor {
         let query_view = cx.new(|cx| QueryEditorView::new(self.db.clone(), window, cx));
 
         let tab_type = TabType::Query {
-            name: format!("Query {}", self.next_tab_id),
+            number: self.next_tab_id,
             view: query_view,
         };
 
@@ -463,7 +466,7 @@ impl DataTableEditor {
                 }
             }
         }
-        "No table selected".to_string()
+        rust_i18n::t!("Table.Stats.NoSelection").to_string()
     }
 
     fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -488,7 +491,7 @@ impl DataTableEditor {
                 .child(
                     Button::new("add-row")
                         .icon(IconName::Plus)
-                        .label("Add Row")
+                        .label(t!("Table.Toolbar.AddRow").to_string())
                         .small()
                         .primary()
                         .disabled(!is_table_tab)
@@ -502,8 +505,8 @@ impl DataTableEditor {
                 .child(
                     Button::new("duplicate-row")
                         .icon(IconName::Copy)
-                        .label("Duplicate")
-                        .tooltip("Duplicate selected row")
+                        .label(t!("Table.Toolbar.Duplicate").to_string())
+                        .tooltip(t!("Table.Toolbar.DuplicateTooltip").to_string())
                         .small()
                         .outline()
                         .disabled(!is_table_tab)
@@ -517,7 +520,7 @@ impl DataTableEditor {
                 .child(
                     Button::new("delete-row")
                         .icon(IconName::Close)
-                        .label("Delete")
+                        .label(t!("Table.Toolbar.Delete").to_string())
                         .small()
                         .outline()
                         .disabled(!is_table_tab)
@@ -532,8 +535,8 @@ impl DataTableEditor {
                 .child(
                     Button::new("copy-as-insert")
                         .icon(IconName::Code)
-                        .label("Copy as SQL")
-                        .tooltip("Copy selected row as INSERT statement")
+                        .label(t!("Table.Toolbar.CopyAsSql").to_string())
+                        .tooltip(t!("Table.Toolbar.CopyAsSqlTooltip").to_string())
                         .small()
                         .outline()
                         .disabled(!is_table_tab)
@@ -546,7 +549,7 @@ impl DataTableEditor {
                 .child(
                     Button::new("refresh")
                         .icon(IconName::Refresh)
-                        .label("Refresh")
+                        .label(t!("Table.Toolbar.Refresh").to_string())
                         .small()
                         .outline()
                         .disabled(!is_table_tab)
@@ -561,7 +564,7 @@ impl DataTableEditor {
                 .child(
                     Button::new("new-query")
                         .icon(IconName::Code)
-                        .label("New Query")
+                        .label(t!("Table.Toolbar.NewQuery").to_string())
                         .small()
                         .outline()
                         .on_click(cx.listener(|editor, _, window, cx| {
@@ -579,6 +582,12 @@ impl DataTableEditor {
             .and_then(|s| s.to_str())
             .unwrap_or("In-Memory Database")
             .to_string();
+        // `db_name` also keys the expanded state, so only what is drawn is translated.
+        let shown_name = if self.database_path.is_some() {
+            db_name.clone()
+        } else {
+            t!("Table.Sidebar.InMemory").to_string()
+        };
 
         let is_expanded = self
             .expanded_databases
@@ -613,7 +622,7 @@ impl DataTableEditor {
                             .text_sm()
                             .font_semibold()
                             .text_color(cx.theme().foreground)
-                            .child("Database Explorer")
+                            .child(t!("Table.Sidebar.Explorer").to_string())
                     )
             )
             .child(
@@ -637,7 +646,7 @@ impl DataTableEditor {
                         div()
                             .text_sm()
                             .text_color(cx.theme().foreground)
-                            .child(db_name.clone())
+                            .child(shown_name.clone())
                     )
                     .on_mouse_down(gpui::MouseButton::Left, {
                         let db_name = db_name.clone();
@@ -706,7 +715,7 @@ impl DataTableEditor {
                         div()
                             .text_xs()
                             .text_color(cx.theme().muted_foreground)
-                            .child(db_name)
+                            .child(shown_name)
                     )
             )
     }
@@ -721,10 +730,10 @@ impl Panel for DataTableEditor {
         let title = if let Some(path) = &self.database_path {
             path.file_stem()
                 .and_then(|s| s.to_str())
-                .unwrap_or("Database")
-                .to_string()
+                .map(str::to_string)
+                .unwrap_or_else(|| t!("Table.Panel.Database").to_string())
         } else {
-            "Database".to_string()
+            t!("Table.Panel.Database").to_string()
         };
 
         div().child(title).into_any_element()
@@ -790,11 +799,11 @@ impl Render for DataTableEditor {
         if let Some(state) = &self.unloaded {
             let (text, color) = match state {
                 Unloaded::Reading => (
-                    "Opening the database\u{2026}".to_string(),
+                    t!("Table.Load.Opening").to_string(),
                     cx.theme().muted_foreground,
                 ),
                 Unloaded::Failed(error) => (
-                    format!("Could not open this database: {error}"),
+                    t!("Table.Load.Failed", error = error).to_string(),
                     cx.theme().danger,
                 ),
             };

@@ -1,0 +1,53 @@
+# Table Editor translations - es
+
+Table.Title: Editor de tablas
+Table.FileType.Database: Base de datos SQLite (%{extension})
+Table.Task.OpenDatabase: Abrir base de datos
+Table.Task.ReadingTables: Leyendo tablas
+Table.Load.Opening: Abriendo la base de datos…
+Table.Load.Failed: "No se pudo abrir esta base de datos: %{error}"
+Table.Stats.NoSelection: Ninguna tabla seleccionada
+Table.Stats.Total: "Total: %{count} filas | Desplazamiento virtual (infinito)"
+Table.Toolbar.AddRow: Añadir fila
+Table.Toolbar.Duplicate: Duplicar
+Table.Toolbar.DuplicateTooltip: Duplicar la fila seleccionada
+Table.Toolbar.Delete: Eliminar
+Table.Toolbar.CopyAsSql: Copiar como SQL
+Table.Toolbar.CopyAsSqlTooltip: Copiar la fila seleccionada como sentencia INSERT
+Table.Toolbar.Refresh: Actualizar
+Table.Toolbar.NewQuery: Nueva consulta
+Table.Sidebar.InMemory: Base de datos en memoria
+Table.Sidebar.Explorer: Explorador de bases de datos
+Table.Panel.Database: Base de datos
+Table.Panel.Query: Consulta %{number}
+Table.Panel.Welcome: Bienvenida
+Table.Welcome.Heading: Te damos la bienvenida al editor de bases de datos
+Table.Welcome.Hint: Selecciona una tabla en la barra lateral o crea una consulta nueva
+Table.Cell.Empty: vacío
+Table.Cell.None: Ninguno
+Table.Cell.Id: "ID: %{id}"
+Table.Validation.InvalidColumn: Índice de columna no válido
+Table.Validation.Integer: "'%{value}' no es un número entero válido"
+Table.Validation.Number: "'%{value}' no es un número válido"
+Table.Validation.Boolean: "'%{value}' no es un booleano válido (usa true/false)"
+Table.Query.Title: Editor de consultas SQL
+Table.Query.ToggleSchema: Mostrar u ocultar el explorador de esquema
+Table.Query.Executing: Ejecutando...
+Table.Query.Execute: Ejecutar
+Table.Query.ExecuteTooltip: Ejecutar consulta (F5 o Ctrl+Intro)
+Table.Query.Clear: Limpiar
+Table.Query.ClearTooltip: Limpiar resultados
+Table.Query.Save: Guardar
+Table.Query.SaveTooltip: Guardar consulta en el historial
+Table.Query.ExportCsv: Exportar CSV
+Table.Query.ExportCsvTooltip: Exportar resultados a CSV
+Table.Query.ExportJson: Exportar JSON
+Table.Query.ExportJsonTooltip: Exportar resultados a JSON
+Table.Query.Summary: 📊 %{rows} filas en %{ms} ms
+Table.Query.Error: "Error de consulta: %{error}"
+Table.Query.ErrorHeading: ❌ Error de consulta
+Table.Query.ReadyHeading: 💻 Listo para ejecutar la consulta
+Table.Query.ReadyHint: Pulsa F5 o haz clic en Ejecutar para lanzar tu consulta SQL
+Table.Schema.Heading: Esquema de la base de datos
+Table.Schema.History: Historial de consultas
+Table.Results.Column: Columna %{number}

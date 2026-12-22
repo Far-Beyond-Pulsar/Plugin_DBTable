@@ -1,0 +1,53 @@
+# Table Editor translations - fr
+
+Table.Title: Éditeur de tables
+Table.FileType.Database: Base de données SQLite (%{extension})
+Table.Task.OpenDatabase: Ouvrir la base de données
+Table.Task.ReadingTables: Lecture des tables
+Table.Load.Opening: Ouverture de la base de données…
+Table.Load.Failed: "Impossible d'ouvrir cette base de données : %{error}"
+Table.Stats.NoSelection: Aucune table sélectionnée
+Table.Stats.Total: "Total : %{count} lignes | Défilement virtuel (infini)"
+Table.Toolbar.AddRow: Ajouter une ligne
+Table.Toolbar.Duplicate: Dupliquer
+Table.Toolbar.DuplicateTooltip: Dupliquer la ligne sélectionnée
+Table.Toolbar.Delete: Supprimer
+Table.Toolbar.CopyAsSql: Copier en SQL
+Table.Toolbar.CopyAsSqlTooltip: Copier la ligne sélectionnée sous forme d'instruction INSERT
+Table.Toolbar.Refresh: Actualiser
+Table.Toolbar.NewQuery: Nouvelle requête
+Table.Sidebar.InMemory: Base de données en mémoire
+Table.Sidebar.Explorer: Explorateur de base de données
+Table.Panel.Database: Base de données
+Table.Panel.Query: Requête %{number}
+Table.Panel.Welcome: Bienvenue
+Table.Welcome.Heading: Bienvenue dans l'éditeur de base de données
+Table.Welcome.Hint: Sélectionnez une table dans la barre latérale ou créez une nouvelle requête
+Table.Cell.Empty: vide
+Table.Cell.None: Aucun
+Table.Cell.Id: "ID : %{id}"
+Table.Validation.InvalidColumn: Index de colonne non valide
+Table.Validation.Integer: "'%{value}' n'est pas un entier valide"
+Table.Validation.Number: "'%{value}' n'est pas un nombre valide"
+Table.Validation.Boolean: "'%{value}' n'est pas un booléen valide (utilisez true/false)"
+Table.Query.Title: Éditeur de requêtes SQL
+Table.Query.ToggleSchema: Afficher/masquer l'explorateur de schéma
+Table.Query.Executing: Exécution...
+Table.Query.Execute: Exécuter
+Table.Query.ExecuteTooltip: Exécuter la requête (F5 ou Ctrl+Entrée)
+Table.Query.Clear: Effacer
+Table.Query.ClearTooltip: Effacer les résultats
+Table.Query.Save: Enregistrer
+Table.Query.SaveTooltip: Enregistrer la requête dans l'historique
+Table.Query.ExportCsv: Exporter en CSV
+Table.Query.ExportCsvTooltip: Exporter les résultats en CSV
+Table.Query.ExportJson: Exporter en JSON
+Table.Query.ExportJsonTooltip: Exporter les résultats en JSON
+Table.Query.Summary: 📊 %{rows} lignes en %{ms} ms
+Table.Query.Error: "Erreur de requête : %{error}"
+Table.Query.ErrorHeading: ❌ Erreur de requête
+Table.Query.ReadyHeading: 💻 Prêt à exécuter la requête
+Table.Query.ReadyHint: Appuyez sur F5 ou cliquez sur Exécuter pour lancer votre requête SQL
+Table.Schema.Heading: Schéma de la base de données
+Table.Schema.History: Historique des requêtes
+Table.Results.Column: Colonne %{number}
