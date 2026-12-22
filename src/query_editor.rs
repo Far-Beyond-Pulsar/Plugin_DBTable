@@ -1,5 +1,6 @@
 use crate::database::{CellValue, DatabaseManager};
 use gpui::{prelude::*, *};
+use rust_i18n::t;
 use std::ops::Range;
 use std::time::Instant;
 use ui::{
@@ -95,13 +96,13 @@ impl TableDelegate for QueryResultsTableView {
         _: &mut Window,
         _: &mut Context<Table<Self>>,
     ) -> impl IntoElement {
-        if let Some(col) = self.result.columns.get(col_ix) {
+        if col_ix < self.result.columns.len() {
             div()
                 .px_3()
                 .py_2()
                 .text_sm()
                 .font_semibold()
-                .child(col.clone())
+                .child(t!("Table.Results.Column", number = col_ix + 1).to_string())
         } else {
             div()
         }
@@ -137,9 +138,13 @@ impl TableDelegate for QueryResultsTableView {
                     .py_2()
                     .text_sm()
                     .when(display.is_empty() || display == "NULL", |this| {
-                        this.text_color(cx.theme().muted_foreground)
-                            .italic()
-                            .child(if display.is_empty() { "empty" } else { "NULL" })
+                        this.text_color(cx.theme().muted_foreground).italic().child(
+                            if display.is_empty() {
+                                t!("Table.Cell.Empty").to_string()
+                            } else {
+                                "NULL".to_string()
+                            },
+                        )
                     })
                     .when(!display.is_empty() && display != "NULL", |this| {
                         this.child(display)
@@ -291,7 +296,7 @@ impl QueryEditor {
                 self.results_table = Some(results_table);
             }
             Err(e) => {
-                self.error = Some(format!("Query error: {}", e));
+                self.error = Some(t!("Table.Query.Error", error = e.to_string()).to_string());
                 self.results = None;
                 self.results_table = None;
             }
@@ -312,7 +317,7 @@ impl QueryEditor {
         let rows = match self.db.execute_query(&sql) {
             Ok(rows) => rows,
             Err(e) => {
-                self.error = Some(format!("Query error: {}", e));
+                self.error = Some(t!("Table.Query.Error", error = e.to_string()).to_string());
                 self.results = None;
                 self.results_table = None;
                 cx.notify();
@@ -358,7 +363,11 @@ impl QueryEditor {
                 h_flex()
                     .items_center()
                     .justify_between()
-                    .child(Label::new("SQL Query Editor").text_sm().font_semibold())
+                    .child(
+                        Label::new(t!("Table.Query.Title").to_string())
+                            .text_sm()
+                            .font_semibold(),
+                    )
                     .child(
                         h_flex().gap_2().child(
                             Button::new("toggle-schema")
@@ -367,7 +376,7 @@ impl QueryEditor {
                                 } else {
                                     IconName::PanelRight
                                 })
-                                .tooltip("Toggle Schema Browser")
+                                .tooltip(t!("Table.Query.ToggleSchema").to_string())
                                 .ghost()
                                 .xsmall()
                                 .on_click(cx.listener(|editor, _, _, cx| {
@@ -417,11 +426,11 @@ impl QueryEditor {
                 Button::new("execute")
                     .icon(IconName::ArrowRight)
                     .label(if self.is_executing {
-                        "Executing..."
+                        t!("Table.Query.Executing").to_string()
                     } else {
-                        "Execute"
+                        t!("Table.Query.Execute").to_string()
                     })
-                    .tooltip("Execute Query (F5 or Ctrl+Enter)")
+                    .tooltip(t!("Table.Query.ExecuteTooltip").to_string())
                     .disabled(self.is_executing)
                     .primary()
                     .small()
@@ -435,8 +444,8 @@ impl QueryEditor {
             .child(
                 Button::new("clear")
                     .icon(IconName::Close)
-                    .label("Clear")
-                    .tooltip("Clear Results")
+                    .label(t!("Table.Query.Clear").to_string())
+                    .tooltip(t!("Table.Query.ClearTooltip").to_string())
                     .outline()
                     .small()
                     .on_click(cx.listener(|editor, _, _, cx| {
@@ -448,12 +457,13 @@ impl QueryEditor {
             .child(
                 Button::new("save-query")
                     .icon(IconName::FloppyDisk)
-                    .label("Save")
-                    .tooltip("Save Query to History")
+                    .label(t!("Table.Query.Save").to_string())
+                    .tooltip(t!("Table.Query.SaveTooltip").to_string())
                     .outline()
                     .small()
                     .on_click(cx.listener(|editor, _, _, cx| {
-                        let name = format!("Query {}", editor.query_history.len() + 1);
+                        let name = t!("Table.Panel.Query", number = editor.query_history.len() + 1)
+                            .to_string();
                         editor.save_query(name, cx);
                         cx.notify();
                     })),
@@ -461,8 +471,8 @@ impl QueryEditor {
             .child(
                 Button::new("export-csv")
                     .icon(IconName::Download)
-                    .label("Export CSV")
-                    .tooltip("Export Results to CSV")
+                    .label(t!("Table.Query.ExportCsv").to_string())
+                    .tooltip(t!("Table.Query.ExportCsvTooltip").to_string())
                     .outline()
                     .small()
                     .disabled(self.results.is_none())
@@ -478,8 +488,8 @@ impl QueryEditor {
             .child(
                 Button::new("export-json")
                     .icon(IconName::Download)
-                    .label("Export JSON")
-                    .tooltip("Export Results to JSON")
+                    .label(t!("Table.Query.ExportJson").to_string())
+                    .tooltip(t!("Table.Query.ExportJsonTooltip").to_string())
                     .outline()
                     .small()
                     .disabled(self.results.is_none())
@@ -498,10 +508,14 @@ impl QueryEditor {
                     div()
                         .text_sm()
                         .text_color(cx.theme().muted_foreground)
-                        .child(format!(
-                            "📊 {} rows in {} ms",
-                            result.row_count, result.execution_time_ms
-                        )),
+                        .child(
+                            t!(
+                                "Table.Query.Summary",
+                                rows = result.row_count,
+                                ms = result.execution_time_ms
+                            )
+                            .to_string(),
+                        ),
                 )
             })
     }
@@ -575,7 +589,7 @@ impl QueryEditor {
             .gap_2()
             .p_2()
             .child(
-                Label::new("Database Schema")
+                Label::new(t!("Table.Schema.Heading").to_string())
                     .text_sm()
                     .font_semibold()
                     .px_2(),
@@ -633,7 +647,12 @@ impl QueryEditor {
             .child(
                 v_flex()
                     .gap_1()
-                    .child(Label::new("Query History").text_xs().font_semibold().px_2())
+                    .child(
+                        Label::new(t!("Table.Schema.History").to_string())
+                            .text_xs()
+                            .font_semibold()
+                            .px_2(),
+                    )
                     .child(
                         v_flex().max_h_32().gap_1().children(
                             self.query_history
@@ -682,7 +701,7 @@ impl QueryEditor {
                                         .text_sm()
                                         .font_semibold()
                                         .text_color(cx.theme().red)
-                                        .child("❌ Query Error"),
+                                        .child(t!("Table.Query.ErrorHeading").to_string()),
                                 )
                                 .child(
                                     div()
@@ -718,13 +737,13 @@ impl QueryEditor {
                                         .text_lg()
                                         .font_semibold()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child("💻 Ready to execute query"),
+                                        .child(t!("Table.Query.ReadyHeading").to_string()),
                                 )
                                 .child(
                                     div()
                                         .text_sm()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child("Press F5 or click Execute to run your SQL query"),
+                                        .child(t!("Table.Query.ReadyHint").to_string()),
                                 ),
                         ),
                     )
@@ -746,7 +765,8 @@ impl QueryEditorView {
 
 impl QueryEditorView {
     pub(crate) fn refresh_results(&mut self, cx: &mut Context<Self>) {
-        self.editor.update(cx, |editor, cx| editor.refresh_results(cx));
+        self.editor
+            .update(cx, |editor, cx| editor.refresh_results(cx));
         cx.notify();
     }
 }

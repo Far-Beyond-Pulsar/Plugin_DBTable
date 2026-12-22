@@ -1,5 +1,6 @@
 use crate::{query_editor::QueryEditorView, table_view::DataTableView};
 use gpui::*;
+use rust_i18n::t;
 use ui::{
     dock::{Panel, PanelEvent},
     table::Table,
@@ -60,19 +61,15 @@ impl Panel for TablePanelWrapper {
 
 /// Query Panel - wraps a query editor view
 pub struct QueryPanelWrapper {
-    query_name: String,
+    number: usize,
     query_view: Entity<QueryEditorView>,
     focus_handle: FocusHandle,
 }
 
 impl QueryPanelWrapper {
-    pub fn new(
-        query_name: String,
-        query_view: Entity<QueryEditorView>,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(number: usize, query_view: Entity<QueryEditorView>, cx: &mut Context<Self>) -> Self {
         Self {
-            query_name,
+            number,
             query_view,
             focus_handle: cx.focus_handle(),
         }
@@ -99,7 +96,9 @@ impl Panel for QueryPanelWrapper {
     }
 
     fn title(&self, _window: &Window, _cx: &App) -> AnyElement {
-        self.query_name.clone().into_any_element()
+        t!("Table.Panel.Query", number = self.number)
+            .to_string()
+            .into_any_element()
     }
 
     fn dump(&self, _cx: &App) -> ui::dock::PanelState {
@@ -137,13 +136,13 @@ impl Render for WelcomePanelWrapper {
                     .text_xl()
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(cx.theme().foreground)
-                    .child("Welcome to Database Editor"),
+                    .child(t!("Table.Welcome.Heading").to_string()),
             )
             .child(
                 div()
                     .text_sm()
                     .text_color(cx.theme().muted_foreground)
-                    .child("Select a table from the sidebar or create a new query"),
+                    .child(t!("Table.Welcome.Hint").to_string()),
             )
     }
 }
@@ -160,7 +159,7 @@ impl Panel for WelcomePanelWrapper {
     }
 
     fn title(&self, _window: &Window, _cx: &App) -> AnyElement {
-        "Welcome".into_any_element()
+        t!("Table.Panel.Welcome").to_string().into_any_element()
     }
 
     fn dump(&self, _cx: &App) -> ui::dock::PanelState {

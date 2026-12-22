@@ -31,6 +31,7 @@ uuid = { version = "1.11", features = ["v4", "serde"] }
 parking_lot = "0.12"
 tracing = "0.1"
 log = "0.4"
+rust-i18n.workspace = true
 anyhow = "1.0"
 
 # Serialization

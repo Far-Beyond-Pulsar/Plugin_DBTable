@@ -1,0 +1,53 @@
+# Table Editor translations - de
+
+Table.Title: Tabelleneditor
+Table.FileType.Database: SQLite-Datenbank (%{extension})
+Table.Task.OpenDatabase: Datenbank öffnen
+Table.Task.ReadingTables: Tabellen werden gelesen
+Table.Load.Opening: Datenbank wird geöffnet…
+Table.Load.Failed: "Diese Datenbank konnte nicht geöffnet werden: %{error}"
+Table.Stats.NoSelection: Keine Tabelle ausgewählt
+Table.Stats.Total: "Gesamt: %{count} Zeilen | Virtuelles Scrollen (unbegrenzt)"
+Table.Toolbar.AddRow: Zeile hinzufügen
+Table.Toolbar.Duplicate: Duplizieren
+Table.Toolbar.DuplicateTooltip: Ausgewählte Zeile duplizieren
+Table.Toolbar.Delete: Löschen
+Table.Toolbar.CopyAsSql: Als SQL kopieren
+Table.Toolbar.CopyAsSqlTooltip: Ausgewählte Zeile als INSERT-Anweisung kopieren
+Table.Toolbar.Refresh: Aktualisieren
+Table.Toolbar.NewQuery: Neue Abfrage
+Table.Sidebar.InMemory: In-Memory-Datenbank
+Table.Sidebar.Explorer: Datenbank-Explorer
+Table.Panel.Database: Datenbank
+Table.Panel.Query: Abfrage %{number}
+Table.Panel.Welcome: Willkommen
+Table.Welcome.Heading: Willkommen beim Datenbankeditor
+Table.Welcome.Hint: Wählen Sie eine Tabelle in der Seitenleiste aus oder erstellen Sie eine neue Abfrage
+Table.Cell.Empty: leer
+Table.Cell.None: Keine
+Table.Cell.Id: "ID: %{id}"
+Table.Validation.InvalidColumn: Ungültiger Spaltenindex
+Table.Validation.Integer: "'%{value}' ist keine gültige Ganzzahl"
+Table.Validation.Number: "'%{value}' ist keine gültige Zahl"
+Table.Validation.Boolean: "'%{value}' ist kein gültiger Wahrheitswert (true/false verwenden)"
+Table.Query.Title: SQL-Abfrageeditor
+Table.Query.ToggleSchema: Schemabrowser ein-/ausblenden
+Table.Query.Executing: Wird ausgeführt...
+Table.Query.Execute: Ausführen
+Table.Query.ExecuteTooltip: Abfrage ausführen (F5 oder Strg+Enter)
+Table.Query.Clear: Leeren
+Table.Query.ClearTooltip: Ergebnisse leeren
+Table.Query.Save: Speichern
+Table.Query.SaveTooltip: Abfrage im Verlauf speichern
+Table.Query.ExportCsv: CSV exportieren
+Table.Query.ExportCsvTooltip: Ergebnisse als CSV exportieren
+Table.Query.ExportJson: JSON exportieren
+Table.Query.ExportJsonTooltip: Ergebnisse als JSON exportieren
+Table.Query.Summary: 📊 %{rows} Zeilen in %{ms} ms
+Table.Query.Error: "Abfragefehler: %{error}"
+Table.Query.ErrorHeading: ❌ Abfragefehler
+Table.Query.ReadyHeading: 💻 Bereit zum Ausführen der Abfrage
+Table.Query.ReadyHint: Drücken Sie F5 oder klicken Sie auf „Ausführen“, um die SQL-Abfrage zu starten
+Table.Schema.Heading: Datenbankschema
+Table.Schema.History: Abfrageverlauf
+Table.Results.Column: Spalte %{number}

@@ -13,6 +13,8 @@
 //!
 //! - **Table Editor**: Multi-panel editor with table browser, query editor, and data view
 
+rust_i18n::i18n!("locales", fallback = "en");
+
 use gpui::*;
 use plugin_editor_api::*;
 use std::sync::Arc;
@@ -52,7 +54,8 @@ impl EditorPlugin for TableEditorPlugin {
             FileTypeDefinition {
                 id: FileTypeId::new("database"),
                 extension: "db".to_string(),
-                display_name: "SQLite Database (.db)".to_string(),
+                display_name: rust_i18n::t!("Table.FileType.Database", extension = ".db")
+                    .to_string(),
                 icon: ui::IconName::Database,
                 color: gpui::rgb(0x4CAF50).into(),
                 structure: FileStructure::Standalone,
@@ -64,7 +67,8 @@ impl EditorPlugin for TableEditorPlugin {
             FileTypeDefinition {
                 id: FileTypeId::new("sqlite"),
                 extension: "sqlite".to_string(),
-                display_name: "SQLite Database (.sqlite)".to_string(),
+                display_name: rust_i18n::t!("Table.FileType.Database", extension = ".sqlite")
+                    .to_string(),
                 icon: ui::IconName::Database,
                 color: gpui::rgb(0x4CAF50).into(),
                 structure: FileStructure::Standalone,
@@ -76,7 +80,8 @@ impl EditorPlugin for TableEditorPlugin {
             FileTypeDefinition {
                 id: FileTypeId::new("sqlite3"),
                 extension: "sqlite3".to_string(),
-                display_name: "SQLite Database (.sqlite3)".to_string(),
+                display_name: rust_i18n::t!("Table.FileType.Database", extension = ".sqlite3")
+                    .to_string(),
                 icon: ui::IconName::Database,
                 color: gpui::rgb(0x4CAF50).into(),
                 structure: FileStructure::Standalone,
@@ -91,7 +96,7 @@ impl EditorPlugin for TableEditorPlugin {
     fn editors(&self) -> Vec<EditorMetadata> {
         vec![EditorMetadata {
             id: EditorId::new("table-editor"),
-            display_name: "Table Editor".into(),
+            display_name: rust_i18n::t!("Table.Title").to_string(),
             supported_file_types: vec![
                 FileTypeId::new("database"),
                 FileTypeId::new("sqlite"),
@@ -108,9 +113,7 @@ impl EditorPlugin for TableEditorPlugin {
 impl EditorPluginEditor for TableEditorPlugin {
     fn register_editors(&'static self, registry: &mut EditorFactoryRegistry) {
         registry.register_fn(EditorId::new("table-editor"), |file_path, window, cx| {
-            let panel = cx.new(|cx| {
-                DataTableEditor::open_database(file_path.clone(), window, cx)
-            });
+            let panel = cx.new(|cx| DataTableEditor::open_database(file_path.clone(), window, cx));
 
             let panel_arc: Arc<dyn ui::dock::PanelView> = Arc::new(panel);
 

@@ -1,0 +1,53 @@
+# Table Editor translations - ja
+
+Table.Title: テーブルエディター
+Table.FileType.Database: SQLite データベース (%{extension})
+Table.Task.OpenDatabase: データベースを開く
+Table.Task.ReadingTables: テーブルを読み込み中
+Table.Load.Opening: データベースを開いています…
+Table.Load.Failed: "このデータベースを開けませんでした: %{error}"
+Table.Stats.NoSelection: テーブルが選択されていません
+Table.Stats.Total: "合計: %{count} 行 | 仮想スクロール (無制限)"
+Table.Toolbar.AddRow: 行を追加
+Table.Toolbar.Duplicate: 複製
+Table.Toolbar.DuplicateTooltip: 選択した行を複製
+Table.Toolbar.Delete: 削除
+Table.Toolbar.CopyAsSql: SQL としてコピー
+Table.Toolbar.CopyAsSqlTooltip: 選択した行を INSERT 文としてコピー
+Table.Toolbar.Refresh: 更新
+Table.Toolbar.NewQuery: 新しいクエリ
+Table.Sidebar.InMemory: インメモリデータベース
+Table.Sidebar.Explorer: データベースエクスプローラー
+Table.Panel.Database: データベース
+Table.Panel.Query: クエリ %{number}
+Table.Panel.Welcome: ようこそ
+Table.Welcome.Heading: データベースエディターへようこそ
+Table.Welcome.Hint: サイドバーからテーブルを選択するか、新しいクエリを作成してください
+Table.Cell.Empty: 空
+Table.Cell.None: なし
+Table.Cell.Id: "ID: %{id}"
+Table.Validation.InvalidColumn: 無効な列インデックスです
+Table.Validation.Integer: "'%{value}' は有効な整数ではありません"
+Table.Validation.Number: "'%{value}' は有効な数値ではありません"
+Table.Validation.Boolean: "'%{value}' は有効な真偽値ではありません (true/false を使用してください)"
+Table.Query.Title: SQL クエリエディター
+Table.Query.ToggleSchema: スキーマブラウザーの表示切り替え
+Table.Query.Executing: 実行中...
+Table.Query.Execute: 実行
+Table.Query.ExecuteTooltip: クエリを実行 (F5 または Ctrl+Enter)
+Table.Query.Clear: クリア
+Table.Query.ClearTooltip: 結果をクリア
+Table.Query.Save: 保存
+Table.Query.SaveTooltip: クエリを履歴に保存
+Table.Query.ExportCsv: CSV を書き出す
+Table.Query.ExportCsvTooltip: 結果を CSV に書き出す
+Table.Query.ExportJson: JSON を書き出す
+Table.Query.ExportJsonTooltip: 結果を JSON に書き出す
+Table.Query.Summary: 📊 %{rows} 行 (%{ms} ms)
+Table.Query.Error: "クエリエラー: %{error}"
+Table.Query.ErrorHeading: ❌ クエリエラー
+Table.Query.ReadyHeading: 💻 クエリを実行できます
+Table.Query.ReadyHint: F5 を押すか「実行」をクリックして SQL クエリを実行します
+Table.Schema.Heading: データベーススキーマ
+Table.Schema.History: クエリ履歴
+Table.Results.Column: 列 %{number}
