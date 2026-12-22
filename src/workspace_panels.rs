@@ -20,6 +20,13 @@ impl TablePanelWrapper {
         table_view: Entity<Table<DataTableView>>,
         cx: &mut Context<Self>,
     ) -> Self {
+        // Closing this tab ends the edit: the table stays open in the editor,
+        // and would keep a value the close said was lost.
+        cx.on_release(|this: &mut Self, cx| {
+            this.table_view
+                .update(cx, |table, cx| table.delegate_mut().finish_edit(cx))
+        })
+        .detach();
         Self {
             table_name,
             table_view,
@@ -49,6 +56,14 @@ impl Panel for TablePanelWrapper {
 
     fn title(&self, _window: &Window, _cx: &App) -> AnyElement {
         self.table_name.clone().into_any_element()
+    }
+
+    fn tab_name(&self, _cx: &App) -> Option<SharedString> {
+        Some(self.table_name.clone().into())
+    }
+
+    fn tab_unsaved(&self, cx: &App) -> bool {
+        self.table_view.read(cx).delegate().has_rejected_edit(cx)
     }
 
     fn dump(&self, _cx: &App) -> ui::dock::PanelState {

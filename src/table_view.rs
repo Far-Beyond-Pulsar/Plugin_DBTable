@@ -357,6 +357,35 @@ impl DataTableView {
         }
     }
 
+    /// Whether the cell being edited holds a value that cannot be written:
+    /// the one thing here that closing loses. Any other edit is written as
+    /// the view goes ([`Self::finish_edit`]).
+    pub fn has_rejected_edit(&self, cx: &App) -> bool {
+        self.state
+            .edit_input
+            .as_ref()
+            .is_some_and(|input| self.rejects(&input.read(cx).value()))
+    }
+
+    /// Whether `value`, typed into the edited cell, cannot be written.
+    fn rejects(&self, value: &str) -> bool {
+        let Some((_, col_idx)) = self.state.editing_cell else {
+            return false;
+        };
+        value != self.state.edit_original
+            && (self.state.validation_error.is_some()
+                || self.validate_cell_value(col_idx, value).is_err())
+    }
+
+    /// End the edit because the view is closing: write the value, or drop it
+    /// when it cannot be written (the close has asked by then).
+    pub fn finish_edit(&mut self, cx: &App) {
+        if let Err(e) = self.save_editing_cell(cx) {
+            tracing::warn!("The edited cell was not saved: {e}");
+            self.cancel_edit();
+        }
+    }
+
     pub fn cancel_edit(&mut self) {
         self.state.editing_cell = None;
         self.state.edit_input = None;
@@ -625,5 +654,39 @@ impl TableDelegate for DataTableView {
 
     fn is_eof(&self, _: &App) -> bool {
         self.rows.len() >= self.total_rows
+    }
+}
+
+#[cfg(test)]
+mod close_tests {
+    use super::*;
+    use crate::reflection::{FieldSchema, SqlType};
+
+    #[test]
+    fn only_a_value_that_cannot_be_written_is_lost_on_close() {
+        let db = DatabaseManager::in_memory().unwrap();
+        db.register_type(TypeSchema {
+            table_name: "things".into(),
+            type_name: "Thing".into(),
+            fields: vec![FieldSchema {
+                name: "count".into(),
+                sql_type: SqlType::Integer,
+                nullable: false,
+                is_foreign_key: false,
+                foreign_table: None,
+            }],
+            has_sub_structs: false,
+        })
+        .unwrap();
+        let mut view = DataTableView::new(db, "things".into()).unwrap();
+        assert!(!view.rejects("seven"), "nothing is being edited");
+
+        view.state.editing_cell = Some((0, 1));
+        view.state.edit_original = "1".into();
+        assert!(!view.rejects("1"), "unchanged");
+        assert!(!view.rejects("7"), "written as the view closes");
+        assert!(view.rejects("seven"));
+        view.state.validation_error = Some("the database refused it".into());
+        assert!(view.rejects("7"));
     }
 }

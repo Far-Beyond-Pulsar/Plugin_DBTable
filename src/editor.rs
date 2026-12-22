@@ -295,6 +295,16 @@ impl DataTableEditor {
             table.col_fixed = true;
             table.col_resizable = true;
             table.sortable = true;
+            // A cell still being edited is written as the table goes.
+            cx.on_release(|table: &mut Table<DataTableView>, cx| {
+                table.delegate_mut().finish_edit(cx)
+            })
+            .detach();
+            cx.on_app_quit(|table, cx| {
+                table.delegate_mut().finish_edit(cx);
+                async {}
+            })
+            .detach();
             table
         });
 
@@ -737,6 +747,18 @@ impl Panel for DataTableEditor {
         };
 
         div().child(title).into_any_element()
+    }
+
+    fn tab_name(&self, _cx: &App) -> Option<SharedString> {
+        let stem = self.database_path.as_ref()?.file_stem()?.to_str()?;
+        Some(stem.to_string().into())
+    }
+
+    fn tab_unsaved(&self, cx: &App) -> bool {
+        self.open_tabs.iter().any(|tab| match &tab.tab_type {
+            TabType::Table { view, .. } => view.read(cx).delegate().has_rejected_edit(cx),
+            TabType::Query { .. } => false,
+        })
     }
 
     fn dump(&self, _cx: &App) -> ui::dock::PanelState {
