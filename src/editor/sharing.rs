@@ -51,7 +51,7 @@ pub(super) fn join(window: &mut Window, cx: &mut Context<DataTableEditor>) -> (M
 impl DataTableEditor {
     /// Reads the database again, keeping the tabs and where they are scrolled.
     fn refresh_from_disk(&mut self, cx: &mut Context<Self>) {
-        if self.database_path.is_none() {
+        if self.database_path.is_none() || self.unloaded.is_some() {
             return;
         }
         if let Err(e) = self

@@ -60,6 +60,45 @@ pub struct DatabaseManager {
     path: Option<PathBuf>,
 }
 
+/// A database file read off the UI thread. A [`DatabaseManager`] shares its
+/// connection between views and so stays on one thread; these parts cross.
+pub struct ReadDatabase {
+    connection: Connection,
+    schemas: HashMap<String, TypeSchema>,
+    tables: Vec<String>,
+    path: PathBuf,
+}
+
+impl ReadDatabase {
+    /// Open the file at `path` and discover its tables and their columns.
+    pub fn read(path: PathBuf) -> Result<Self> {
+        let db = DatabaseManager::new(&path)?;
+        db.introspect_and_register_schemas()?;
+        let tables = db.list_tables()?;
+        let shared = || anyhow!("the database is still in use");
+        Ok(Self {
+            connection: Arc::try_unwrap(db.connection)
+                .map_err(|_| shared())?
+                .into_inner(),
+            schemas: Arc::try_unwrap(db.schemas)
+                .map_err(|_| shared())?
+                .into_inner(),
+            tables,
+            path,
+        })
+    }
+
+    /// The manager over what was read, and the tables found.
+    pub fn into_manager(self) -> (DatabaseManager, Vec<String>) {
+        let manager = DatabaseManager {
+            connection: Arc::new(RwLock::new(self.connection)),
+            schemas: Arc::new(RwLock::new(self.schemas)),
+            path: Some(self.path),
+        };
+        (manager, self.tables)
+    }
+}
+
 impl DatabaseManager {
     pub fn new(path: impl AsRef<std::path::Path>) -> Result<Self> {
         let connection = Connection::open(path.as_ref())?;
@@ -442,5 +481,29 @@ impl Clone for DatabaseManager {
             schemas: self.schemas.clone(),
             path: self.path.clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod read_tests {
+    use super::*;
+
+    #[test]
+    fn a_database_read_on_another_thread_keeps_its_tables_and_schemas() {
+        let path = std::env::temp_dir().join(format!("table_read_{}.db", uuid::Uuid::new_v4()));
+        Connection::open(&path)
+            .unwrap()
+            .execute("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT)", [])
+            .unwrap();
+        let file = path.clone();
+        let read = std::thread::spawn(move || ReadDatabase::read(file))
+            .join()
+            .unwrap()
+            .unwrap();
+        let (db, tables) = read.into_manager();
+        assert_eq!(tables, ["things"]);
+        assert!(db.get_schema("things").is_some());
+        drop(db);
+        let _ = std::fs::remove_file(path);
     }
 }
