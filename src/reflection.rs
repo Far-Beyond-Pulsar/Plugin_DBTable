@@ -76,21 +76,23 @@ impl TypeSchema {
     }
 
     pub fn to_create_table_sql(&self) -> String {
-        let mut sql = format!("CREATE TABLE IF NOT EXISTS {} (\n", self.table_name);
-        sql.push_str("    id INTEGER PRIMARY KEY AUTOINCREMENT,\n");
-
-        for field in &self.fields {
+        let mut columns = vec!["    id INTEGER PRIMARY KEY AUTOINCREMENT".to_string()];
+        columns.extend(self.fields.iter().map(|field| {
             let null_constraint = if field.nullable { "" } else { " NOT NULL" };
-            sql.push_str(&format!(
-                "    {} {}{},\n",
+            format!(
+                "    {} {}{}",
                 field.name,
                 field.sql_type.to_sql_string(),
                 null_constraint
-            ));
-        }
+            )
+        }));
 
-        sql.push_str(");");
-        sql
+        // SQL takes no comma after the last column.
+        format!(
+            "CREATE TABLE IF NOT EXISTS {} (\n{}\n);",
+            self.table_name,
+            columns.join(",\n")
+        )
     }
 }
 
@@ -156,4 +158,60 @@ macro_rules! table_type {
             }
         }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::database::DatabaseManager;
+    use serde_json::Value;
+
+    #[test]
+    fn a_table_is_created_for_a_type_without_foreign_keys() {
+        let db = DatabaseManager::in_memory().unwrap();
+        db.register_type(TypeSchema::new("Empty")).unwrap();
+
+        let mut schema = TypeSchema::new("Item");
+        schema.add_field("name", SqlType::Text, false);
+        schema.add_field("weight", SqlType::Real, true);
+        assert!(!schema.has_sub_structs);
+        db.register_type(schema).unwrap();
+
+        assert_eq!(db.list_tables().unwrap(), ["empty", "item"]);
+        db.insert_row("item", vec![Value::from("rope"), Value::Null])
+            .unwrap();
+        let rows = db.fetch_rows("item", 0, 10).unwrap();
+        assert_eq!(rows[0].cells[0].value, Value::from("rope"));
+    }
+
+    #[test]
+    fn a_table_is_created_for_a_type_with_sub_structs() {
+        let db = DatabaseManager::in_memory().unwrap();
+        let mut owner = TypeSchema::new("Owner");
+        owner.add_field("name", SqlType::Text, false);
+        db.register_type(owner).unwrap();
+
+        let mut pet = TypeSchema::new("Pet");
+        for name in ["owner", "sitter"] {
+            pet.add_field(
+                name,
+                SqlType::ForeignKey {
+                    table: "owner".into(),
+                },
+                name == "sitter",
+            );
+        }
+        pet.add_field("age", SqlType::Integer, false);
+        assert!(pet.has_sub_structs);
+        db.register_type(pet).unwrap();
+
+        let keys = db.execute_query("PRAGMA foreign_key_list(pet)").unwrap();
+        assert_eq!(keys.len(), 2);
+        assert!(keys.iter().all(|key| key[2].value == Value::from("owner")));
+
+        let owner = db.insert_row("owner", vec![Value::from("Sam")]).unwrap();
+        db.insert_row("pet", vec![owner.into(), Value::Null, 3.into()])
+            .unwrap();
+        assert_eq!(db.get_row_count("pet").unwrap(), 1);
+    }
 }
