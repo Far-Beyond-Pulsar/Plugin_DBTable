@@ -660,6 +660,7 @@ impl TableDelegate for DataTableView {
 #[cfg(test)]
 mod close_tests {
     use super::*;
+    use core::prelude::v1::test;
     use crate::reflection::{FieldSchema, SqlType};
 
     #[test]
