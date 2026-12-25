@@ -51,3 +51,5 @@ Table.Query.ReadyHint: F5 を押すか「実行」をクリックして SQL ク�
 Table.Schema.Heading: データベーススキーマ
 Table.Schema.History: クエリ履歴
 Table.Results.Column: 列 %{number}
+
+"Professional database table editor for SQLite databases": "SQLiteデータベース用の本格的なテーブルエディター"

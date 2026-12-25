@@ -51,3 +51,5 @@ Table.Query.ReadyHint: Drücken Sie F5 oder klicken Sie auf „Ausführen“, um
 Table.Schema.Heading: Datenbankschema
 Table.Schema.History: Abfrageverlauf
 Table.Results.Column: Spalte %{number}
+
+"Professional database table editor for SQLite databases": "Professioneller Tabellen-Editor für SQLite-Datenbanken"

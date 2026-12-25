@@ -45,7 +45,7 @@ impl EditorPlugin for TableEditorPlugin {
             name: "Table Editor".into(),
             version: "0.1.0".into(),
             author: "Pulsar Team".into(),
-            description: "Professional database table editor for SQLite databases".into(),
+            description: "Professional database table editor for SQLite databases".to_string(),
         }
     }
 
@@ -135,6 +135,8 @@ pulsar_plugins::installed!("pulsar-plugin.toml", build);
 
 /// Everything the plugin registers (the editor provider).
 pub fn build(p: &mut pulsar_plugins::PluginBuilder) {
+    // Text registered in English, translated where shown (`locales/`).
+    pulsar_plugins::translations!(p);
     // The icon the editor shows beside this plugin (Extensions window).
     p.add(pulsar_plugins::PluginIcon {
         origin: p.origin(),

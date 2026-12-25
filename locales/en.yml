@@ -51,3 +51,5 @@ Table.Query.ReadyHint: Press F5 or click Execute to run your SQL query
 Table.Schema.Heading: Database Schema
 Table.Schema.History: Query History
 Table.Results.Column: Column %{number}
+
+"Professional database table editor for SQLite databases": "Professional database table editor for SQLite databases"
