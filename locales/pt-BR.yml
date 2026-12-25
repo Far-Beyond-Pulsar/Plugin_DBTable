@@ -51,3 +51,5 @@ Table.Query.ReadyHint: Pressione F5 ou clique em Executar para rodar sua consult
 Table.Schema.Heading: Esquema do banco de dados
 Table.Schema.History: Histórico de consultas
 Table.Results.Column: Coluna %{number}
+
+"Professional database table editor for SQLite databases": "Editor profissional de tabelas para bancos de dados SQLite"

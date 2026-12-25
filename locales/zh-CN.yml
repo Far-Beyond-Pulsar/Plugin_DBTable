@@ -51,3 +51,5 @@ Table.Query.ReadyHint: 按 F5 或点击“执行”运行 SQL 查询
 Table.Schema.Heading: 数据库架构
 Table.Schema.History: 查询历史
 Table.Results.Column: 列 %{number}
+
+"Professional database table editor for SQLite databases": "专业的 SQLite 数据库表编辑器"
