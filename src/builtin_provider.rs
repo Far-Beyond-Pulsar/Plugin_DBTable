@@ -40,9 +40,7 @@ impl BuiltinEditorProvider for TableEditorBuiltinProvider {
     ) -> Result<Arc<dyn PanelView>, PluginError> {
         use crate::DataTableEditor;
 
-        let panel = cx.new(|cx| {
-            DataTableEditor::open_database(file_path.clone(), window, cx)
-        });
+        let panel = cx.new(|cx| DataTableEditor::open_database(file_path.clone(), window, cx));
 
         Ok(Arc::new(panel))
     }

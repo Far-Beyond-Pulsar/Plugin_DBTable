@@ -395,7 +395,9 @@ impl DatabaseManager {
         };
 
         self.write(|| {
-            self.connection.write().execute(&sql, params![&param, row_id])?;
+            self.connection
+                .write()
+                .execute(&sql, params![&param, row_id])?;
             Ok(())
         })
     }
@@ -493,7 +495,10 @@ mod read_tests {
         let path = std::env::temp_dir().join(format!("table_read_{}.db", uuid::Uuid::new_v4()));
         Connection::open(&path)
             .unwrap()
-            .execute("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT)", [])
+            .execute(
+                "CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT)",
+                [],
+            )
             .unwrap();
         let file = path.clone();
         let read = std::thread::spawn(move || ReadDatabase::read(file))

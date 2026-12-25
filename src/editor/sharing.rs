@@ -21,11 +21,20 @@ impl SharedModel for DataTableEditor {
         Some(serde_json::json!({}))
     }
 
-    fn shared_apply(&mut self, _model: serde_json::Value, _window: &mut Window, _cx: &mut Context<Self>) {}
+    fn shared_apply(
+        &mut self,
+        _model: serde_json::Value,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) {
+    }
 }
 
 /// Joins the session and follows others' writes to the database file.
-pub(super) fn join(window: &mut Window, cx: &mut Context<DataTableEditor>) -> (ModelShare, Task<()>) {
+pub(super) fn join(
+    window: &mut Window,
+    cx: &mut Context<DataTableEditor>,
+) -> (ModelShare, Task<()>) {
     let share = ui::collab::share_model(&[], window, cx);
     let mut events = engine_fs::subscribe();
     let watch = cx.spawn(async move |this, cx| loop {
