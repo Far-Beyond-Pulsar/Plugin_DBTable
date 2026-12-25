@@ -660,8 +660,8 @@ impl TableDelegate for DataTableView {
 #[cfg(test)]
 mod close_tests {
     use super::*;
-    use core::prelude::v1::test;
     use crate::reflection::{FieldSchema, SqlType};
+    use core::prelude::v1::test;
 
     #[test]
     fn only_a_value_that_cannot_be_written_is_lost_on_close() {
