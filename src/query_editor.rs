@@ -9,8 +9,9 @@ use ui::{
     h_flex,
     input::{InputState, TabSize, TextInput},
     label::Label,
+    notification::Notification,
     table::{Column, Table, TableDelegate},
-    v_flex, ActiveTheme, Disableable, IconName, Sizable, StyledExt,
+    v_flex, ActiveTheme, ContextModal as _, Disableable, IconName, Sizable, StyledExt,
 };
 
 pub struct QueryEditor {
@@ -495,7 +496,7 @@ impl QueryEditor {
                     .disabled(self.results.is_none())
                     .on_click(cx.listener(|editor, _, _, cx| {
                         if let Some(ref results) = editor.results {
-                            if let Err(e) = editor.export_to_json(results) {
+                            if let Err(e) = editor.export_to_json(results, cx) {
                                 tracing::error!("Failed to export JSON: {}", e);
                             }
                         }
@@ -555,27 +556,54 @@ impl QueryEditor {
         Ok(())
     }
 
-    pub fn export_to_json(&self, results: &QueryResult) -> anyhow::Result<()> {
+    /// Write `results` to a JSON file. A result set can be large, so it is
+    /// turned into text and written on the writer thread.
+    pub fn export_to_json(
+        &self,
+        results: &QueryResult,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
         let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?
             .as_secs();
         let filename = format!("query_results_{}.json", timestamp);
+        let results = results.clone();
 
-        let mut rows_json = Vec::new();
-        for row in &results.rows {
-            let mut row_map = serde_json::Map::new();
-            for (i, cell) in row.iter().enumerate() {
-                if let Some(col_name) = results.columns.get(i) {
-                    row_map.insert(col_name.clone(), cell.value.clone());
+        ui_common::close_hooks::wait_for_writes_on_quit(cx);
+        let window = cx.active_window();
+        let written = editor_task_queue::writes::write("Export query results", move || {
+            let mut rows_json = Vec::new();
+            for row in &results.rows {
+                let mut row_map = serde_json::Map::new();
+                for (i, cell) in row.iter().enumerate() {
+                    if let Some(col_name) = results.columns.get(i) {
+                        row_map.insert(col_name.clone(), cell.value.clone());
+                    }
                 }
+                rows_json.push(serde_json::Value::Object(row_map));
             }
-            rows_json.push(serde_json::Value::Object(row_map));
-        }
 
-        let json = serde_json::to_string_pretty(&rows_json)?;
-        engine_fs::virtual_fs::write_file(std::path::Path::new(&filename), json.as_bytes())?;
+            let json = serde_json::to_string_pretty(&rows_json)?;
+            engine_fs::virtual_fs::write_file(std::path::Path::new(&filename), json.as_bytes())?;
 
-        tracing::info!("✓ Exported {} rows to {}", results.row_count, filename);
+            tracing::info!("✓ Exported {} rows to {}", results.row_count, filename);
+            anyhow::Ok(())
+        });
+        cx.spawn(async move |_, cx| {
+            let Ok(Err(error)) = written.await else {
+                return;
+            };
+            tracing::error!("Failed to export JSON: {}", error);
+            if let Some(window) = window {
+                let _ = window.update(cx, |_, window, cx| {
+                    window.push_notification(
+                        Notification::error(format!("Failed to export JSON: {error}")),
+                        cx,
+                    );
+                });
+            }
+        })
+        .detach();
         Ok(())
     }
 
