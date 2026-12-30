@@ -499,17 +499,9 @@ impl TableDelegate for DataTableView {
         &self,
         row_ix: usize,
         _: &mut Window,
-        cx: &mut Context<Table<Self>>,
+        _: &mut Context<Table<Self>>,
     ) -> Stateful<Div> {
-        let is_selected = self.state.selected_row == Some(row_ix);
-        div()
-            .id(row_ix)
-            .cursor_pointer()
-            .on_click(cx.listener(move |table, _, _, cx| {
-                table.delegate_mut().state.selected_row = Some(row_ix);
-                cx.notify();
-            }))
-            .when(is_selected, |this| this.bg(cx.theme().accent))
+        div().id(row_ix).cursor_pointer()
     }
 
     fn render_td(
@@ -564,12 +556,11 @@ impl TableDelegate for DataTableView {
                                     .overflow_hidden()
                                     .child(
                                         TextInput::new(edit_input)
-                                            .w_full()
-                                            .h_full()
+                                            .xsmall()
+                                            .appearance(false)
+                                            .size_full()
                                             .text_sm()
-                                            .px_2()
-                                            .py_1()
-                                            .border_0(),
+                                            .px_1p5(),
                                     ),
                             )
                             .when_some(self.state.validation_error.as_ref(), |this, error| {

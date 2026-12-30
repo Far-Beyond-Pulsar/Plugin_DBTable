@@ -87,6 +87,12 @@ impl DataTableEditor {
                         Ok(false) => {}
                         Err(e) => tracing::error!("Failed to refresh rows: {e}"),
                     }
+                    // The highlight follows the row, which may have moved or gone.
+                    match (table.delegate().state.selected_row, table.selected_row()) {
+                        (Some(row), shown) if shown != Some(row) => table.set_selected_row(row, cx),
+                        (None, Some(_)) => table.clear_selection(cx),
+                        _ => {}
+                    }
                     cx.notify();
                 }),
                 TabType::Query { view, .. } => view.update(cx, |view, cx| view.refresh_results(cx)),

@@ -15,7 +15,7 @@ use ui::{
     button::{Button, ButtonVariants},
     dock::{DockChannel, Panel, PanelEvent},
     h_flex,
-    table::Table,
+    table::{Table, TableEvent},
     v_flex, ActiveTheme, Disableable, Icon, IconName, Sizable,
 };
 
@@ -326,6 +326,13 @@ impl DataTableEditor {
             table.col_fixed = true;
             table.col_resizable = true;
             table.sortable = true;
+            // The row the table highlights is the one Delete, Duplicate and Copy act on.
+            cx.subscribe_self(|table: &mut Table<DataTableView>, event: &TableEvent, _| {
+                if let TableEvent::SelectRow(row) = event {
+                    table.delegate_mut().state.selected_row = Some(*row);
+                }
+            })
+            .detach();
             // A cell still being edited is written as the table goes.
             cx.on_release(|table: &mut Table<DataTableView>, cx| {
                 table.delegate_mut().finish_edit(cx)
@@ -463,7 +470,7 @@ impl DataTableEditor {
                                 tracing::error!("Failed to delete row: {}", e);
                             } else {
                                 delegate.state.selected_row = None;
-                                cx.notify();
+                                table.clear_selection(cx);
                             }
                         }
                     });
@@ -1031,6 +1038,21 @@ mod undo_tests {
         cx.simulate_keystrokes("down enter");
         cx.run_until_parked();
         assert_eq!(shown(&editor, cx), ["a", "b"]);
+    }
+
+    #[gpui::test]
+    fn delete_takes_the_row_the_table_highlights(cx: &mut TestAppContext) {
+        let (editor, cx) = open(cx);
+        let view = table(&editor, cx);
+        view.update(cx, |table, cx| table.set_selected_row(1, cx));
+        cx.run_until_parked();
+        editor.update_in(cx, |editor, window, cx| {
+            editor.delete_selected_row(window, cx).unwrap()
+        });
+        cx.run_until_parked();
+        assert_eq!(shown(&editor, cx), ["a"]);
+        let highlighted = view.read_with(cx, |table, _| table.selected_row());
+        assert_eq!(highlighted, None, "nothing is left to act on");
     }
 
     #[gpui::test]
