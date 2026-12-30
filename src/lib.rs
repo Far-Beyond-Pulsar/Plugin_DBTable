@@ -26,6 +26,7 @@ pub mod editor;
 pub mod query_editor;
 pub mod reflection;
 pub mod table_view;
+pub mod undo;
 mod workspace_panels;
 
 // Re-export main types

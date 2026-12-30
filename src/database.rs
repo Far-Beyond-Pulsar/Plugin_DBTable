@@ -1,6 +1,8 @@
 use crate::reflection::TypeSchema;
+use crate::undo::{self, RowEdit};
 use anyhow::{anyhow, Result};
 use parking_lot::RwLock;
+use plugin_editor_api::{undo::lock, SharedHistory};
 use rusqlite::{params, Connection, Row, ToSql};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -54,10 +56,12 @@ pub struct RowData {
 }
 
 pub struct DatabaseManager {
-    connection: Arc<RwLock<Connection>>,
+    pub(crate) connection: Arc<RwLock<Connection>>,
     schemas: Arc<RwLock<HashMap<String, TypeSchema>>>,
     /// The database file; `None` in memory.
     path: Option<PathBuf>,
+    /// The edits of its rows, whichever view made them.
+    pub(crate) history: SharedHistory<RowEdit>,
 }
 
 /// A database file read off the UI thread. A [`DatabaseManager`] shares its
@@ -88,12 +92,14 @@ impl ReadDatabase {
         })
     }
 
-    /// The manager over what was read, and the tables found.
-    pub fn into_manager(self) -> (DatabaseManager, Vec<String>) {
+    /// The manager over what was read, which notes its edits in `history`,
+    /// and the tables found.
+    pub fn into_manager(self, history: SharedHistory<RowEdit>) -> (DatabaseManager, Vec<String>) {
         let manager = DatabaseManager {
             connection: Arc::new(RwLock::new(self.connection)),
             schemas: Arc::new(RwLock::new(self.schemas)),
             path: Some(self.path),
+            history,
         };
         (manager, self.tables)
     }
@@ -107,6 +113,7 @@ impl DatabaseManager {
             connection: Arc::new(RwLock::new(connection)),
             schemas: Arc::new(RwLock::new(HashMap::new())),
             path: Some(path.as_ref().to_path_buf()),
+            history: Default::default(),
         })
     }
 
@@ -117,6 +124,7 @@ impl DatabaseManager {
             connection: Arc::new(RwLock::new(connection)),
             schemas: Arc::new(RwLock::new(HashMap::new())),
             path: None,
+            history: Default::default(),
         })
     }
 
@@ -127,6 +135,46 @@ impl DatabaseManager {
             Some(path) => engine_fs::sync::external_write(path, change),
             None => change(),
         }
+    }
+
+    /// A [`Self::write`] of rows, noted as one step of undo.
+    fn edit<T>(
+        &self,
+        connection: &Connection,
+        label: &'static str,
+        change: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        let (out, edit) = self.write(|| undo::capture(connection, label, change))?;
+        if let Some(edit) = edit {
+            lock(&self.history).push(edit);
+        }
+        Ok(out)
+    }
+
+    /// Take the last edit back, or make the last one taken back again. `false`
+    /// when there is none, or what it changed was changed since. An edit that
+    /// could not be written (`Err`) can be tried again.
+    pub fn step(&self, forward: bool) -> Result<bool> {
+        let edit = {
+            let history = lock(&self.history);
+            let next = if forward {
+                history.redo_entries().next()
+            } else {
+                history.undo_entries().next_back()
+            };
+            next.cloned()
+        };
+        let Some(edit) = edit else {
+            return Ok(false);
+        };
+        let stepped = self.write(|| edit.step(&self.connection.write(), forward))?;
+        let mut history = lock(&self.history);
+        if forward {
+            history.redo(|_| stepped);
+        } else {
+            history.undo(|_| stepped);
+        }
+        Ok(stepped)
     }
 
     /// Opens the file again, for every view sharing this manager: someone else's
@@ -362,10 +410,27 @@ impl DatabaseManager {
             })
             .collect();
 
-        self.write(|| {
-            let conn = self.connection.write();
+        let conn = self.connection.write();
+        self.edit(&conn, "Table.Undo.AddRow", || {
             conn.execute(&sql, rusqlite::params_from_iter(params.iter()))?;
             Ok(conn.last_insert_rowid())
+        })
+    }
+
+    /// Adds a row with the values of the row `row_id`, exactly as they are.
+    pub fn duplicate_row(&self, table_name: &str, row_id: i64) -> Result<()> {
+        let schema = self
+            .get_schema(table_name)
+            .ok_or_else(|| anyhow!("Schema not found for table: {}", table_name))?;
+        let fields: Vec<&str> = schema.fields.iter().map(|f| f.name.as_str()).collect();
+        let fields = fields.join(", ");
+        let sql = format!(
+            "INSERT INTO {table_name} ({fields}) SELECT {fields} FROM {table_name} WHERE id = ?"
+        );
+        let conn = self.connection.write();
+        self.edit(&conn, "Table.Undo.DuplicateRow", || {
+            conn.execute(&sql, params![row_id])?;
+            Ok(())
         })
     }
 
@@ -394,18 +459,18 @@ impl DatabaseManager {
             _ => Box::new(value.to_string()),
         };
 
-        self.write(|| {
-            self.connection
-                .write()
-                .execute(&sql, params![&param, row_id])?;
+        let conn = self.connection.write();
+        self.edit(&conn, "Table.Undo.EditCell", || {
+            conn.execute(&sql, params![&param, row_id])?;
             Ok(())
         })
     }
 
     pub fn delete_row(&self, table_name: &str, row_id: i64) -> Result<()> {
         let sql = format!("DELETE FROM {} WHERE id = ?", table_name);
-        self.write(|| {
-            self.connection.write().execute(&sql, params![row_id])?;
+        let conn = self.connection.write();
+        self.edit(&conn, "Table.Undo.DeleteRow", || {
+            conn.execute(&sql, params![row_id])?;
             Ok(())
         })
     }
@@ -416,6 +481,10 @@ impl DatabaseManager {
         let column_count = stmt.column_count();
         if stmt.readonly() {
             collect(&mut stmt, column_count)
+        } else if undo::changes_rows(sql) {
+            self.edit(&conn, "Table.Undo.RunSql", || {
+                collect(&mut stmt, column_count)
+            })
         } else {
             self.write(|| collect(&mut stmt, column_count))
         }
@@ -482,6 +551,7 @@ impl Clone for DatabaseManager {
             connection: self.connection.clone(),
             schemas: self.schemas.clone(),
             path: self.path.clone(),
+            history: self.history.clone(),
         }
     }
 }
@@ -505,7 +575,7 @@ mod read_tests {
             .join()
             .unwrap()
             .unwrap();
-        let (db, tables) = read.into_manager();
+        let (db, tables) = read.into_manager(Default::default());
         assert_eq!(tables, ["things"]);
         assert!(db.get_schema("things").is_some());
         drop(db);
