@@ -8,7 +8,7 @@ use std::ops::Range;
 use ui::{
     input::{Escape, InputEvent, InputState, TextInput},
     table::{Column, ColumnSort, Table, TableDelegate},
-    ActiveTheme, StyledExt,
+    ActiveTheme, Sizable, StyledExt,
 };
 
 pub struct DataTableState {
