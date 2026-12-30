@@ -16,6 +16,14 @@ Table.Toolbar.CopyAsSql: Copiar como SQL
 Table.Toolbar.CopyAsSqlTooltip: Copiar a linha selecionada como instrução INSERT
 Table.Toolbar.Refresh: Atualizar
 Table.Toolbar.NewQuery: Nova consulta
+Table.Menu.Edit: Editar
+Table.Menu.Undo: Desfazer
+Table.Menu.Redo: Refazer
+Table.Undo.EditCell: Editar célula
+Table.Undo.AddRow: Adicionar linha
+Table.Undo.DuplicateRow: Duplicar linha
+Table.Undo.DeleteRow: Excluir linha
+Table.Undo.RunSql: Executar SQL
 Table.Sidebar.InMemory: Banco de dados na memória
 Table.Sidebar.Explorer: Explorador de banco de dados
 Table.Panel.Database: Banco de dados

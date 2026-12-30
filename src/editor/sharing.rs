@@ -74,10 +74,15 @@ impl DataTableEditor {
         if let Ok(tables) = self.db.list_tables() {
             self.available_tables = tables;
         }
+        self.refresh_views(cx);
+    }
+
+    /// Shows what the database holds now in every open tab.
+    pub(super) fn refresh_views(&mut self, cx: &mut Context<Self>) {
         for tab in &self.open_tabs {
             match &tab.tab_type {
                 TabType::Table { view, .. } => view.update(cx, |table, cx| {
-                    match table.delegate_mut().refresh_after_remote() {
+                    match table.delegate_mut().refresh_in_place() {
                         Ok(true) => table.refresh(cx),
                         Ok(false) => {}
                         Err(e) => tracing::error!("Failed to refresh rows: {e}"),

@@ -6,7 +6,7 @@ use gpui::{prelude::*, *};
 use rust_i18n::t;
 use std::ops::Range;
 use ui::{
-    input::{Escape, InputEvent, InputState, TabSize, TextInput},
+    input::{Escape, InputEvent, InputState, TextInput},
     table::{Column, ColumnSort, Table, TableDelegate},
     ActiveTheme, StyledExt,
 };
@@ -125,17 +125,14 @@ impl DataTableView {
         };
 
         let edit_input = cx.new(|cx| {
-            let mut state = InputState::new(window, cx).tab_size(TabSize {
-                tab_size: 4,
-                hard_tabs: false,
-            });
+            let mut state = InputState::new(window, cx);
             state.set_value(&display, window, cx);
             state
         });
         cx.subscribe_in(
             &edit_input,
             window,
-            |table: &mut Table<Self>, input, event: &InputEvent, _window, cx| {
+            |table: &mut Table<Self>, input, event: &InputEvent, window, cx| {
                 if !matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
                     return;
                 }
@@ -146,6 +143,9 @@ impl DataTableView {
                 }
                 if let Err(e) = delegate.save_editing_cell(cx) {
                     tracing::error!("Failed to save the cell: {e}");
+                } else if matches!(event, InputEvent::PressEnter { .. }) {
+                    // The input goes, and the editor's keys with it.
+                    table.focus_handle(cx).focus(window, cx);
                 }
                 cx.notify();
             },
@@ -202,9 +202,9 @@ impl DataTableView {
         Ok(())
     }
 
-    /// Reads the table again after someone else wrote it, keeping the selection
+    /// Reads the table again after someone else or a step of undo wrote it, keeping the selection
     /// and the cell being edited on the same rows. `true` if the columns changed.
-    pub fn refresh_after_remote(&mut self) -> anyhow::Result<bool> {
+    pub fn refresh_in_place(&mut self) -> anyhow::Result<bool> {
         let selected = self.state.selected_row.and_then(|row| self.row_id(row));
         let editing = self
             .state
@@ -242,6 +242,11 @@ impl DataTableView {
             _ => self.cancel_edit(),
         }
         Ok(columns_changed)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn rows(&self) -> &[RowData] {
+        &self.rows
     }
 
     fn row_id(&self, row: usize) -> Option<i64> {
@@ -349,12 +354,17 @@ impl DataTableView {
         }
         self.cancel_edit();
 
-        if self.state.filter_text.is_empty() {
+        let selected = self.state.selected_row.and_then(|row| self.row_id(row));
+        let read = if self.state.filter_text.is_empty() {
             let loaded = self.rows.len().max(100);
             self.refresh_rows(0, loaded)
         } else {
             self.set_filter(self.state.filter_text.clone())
-        }
+        };
+        // The value may have put the row out of the filter, and others up.
+        self.state.selected_row =
+            selected.and_then(|id| self.rows.iter().position(|row| row.id == id));
+        read
     }
 
     /// Whether the cell being edited holds a value that cannot be written:
@@ -404,10 +414,7 @@ impl DataTableView {
 
     pub fn duplicate_row(&mut self, row_idx: usize) -> anyhow::Result<()> {
         if let Some(row) = self.rows.get(row_idx) {
-            let values: Vec<serde_json::Value> =
-                row.cells.iter().map(|cell| cell.value.clone()).collect();
-
-            self.db.insert_row(&self.table_name, values)?;
+            self.db.duplicate_row(&self.table_name, row.id)?;
             self.refresh_rows(0, 1000)?;
         }
         Ok(())
@@ -539,8 +546,9 @@ impl TableDelegate for DataTableView {
                             .w_full()
                             .h_full()
                             .relative()
-                            .on_action(cx.listener(|table, _: &Escape, _, cx| {
+                            .on_action(cx.listener(|table, _: &Escape, window, cx| {
                                 table.delegate_mut().cancel_edit();
+                                table.focus_handle(cx).focus(window, cx);
                                 cx.notify();
                             }))
                             .child(
