@@ -4,8 +4,9 @@ use rust_i18n::t;
 use ui::{
     dock::{Panel, PanelEvent},
     table::Table,
-    v_flex, ActiveTheme,
+    IconName,
 };
+use ui_common::chrome;
 
 /// Table Panel - wraps a single table view
 pub struct TablePanelWrapper {
@@ -141,24 +142,12 @@ impl EventEmitter<PanelEvent> for WelcomePanelWrapper {}
 
 impl Render for WelcomePanelWrapper {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        v_flex()
-            .size_full()
-            .items_center()
-            .justify_center()
-            .gap_4()
-            .child(
-                div()
-                    .text_xl()
-                    .font_weight(gpui::FontWeight::BOLD)
-                    .text_color(cx.theme().foreground)
-                    .child(t!("Table.Welcome.Heading").to_string()),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(t!("Table.Welcome.Hint").to_string()),
-            )
+        chrome::empty_state(
+            IconName::Table,
+            t!("Table.Welcome.Heading").to_string(),
+            t!("Table.Welcome.Hint").to_string(),
+            cx,
+        )
     }
 }
 

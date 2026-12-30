@@ -502,7 +502,7 @@ impl TableDelegate for DataTableView {
                 table.delegate_mut().state.selected_row = Some(row_ix);
                 cx.notify();
             }))
-            .when(is_selected, |this| this.bg(cx.theme().accent.opacity(0.1)))
+            .when(is_selected, |this| this.bg(cx.theme().accent))
     }
 
     fn render_td(
@@ -550,7 +550,7 @@ impl TableDelegate for DataTableView {
                                     .border_color(if has_error {
                                         cx.theme().red
                                     } else {
-                                        cx.theme().accent
+                                        cx.theme().ring
                                     })
                                     .rounded_sm()
                                     .overflow_hidden()

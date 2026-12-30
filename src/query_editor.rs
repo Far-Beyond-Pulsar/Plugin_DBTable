@@ -13,6 +13,7 @@ use ui::{
     table::{Column, Table, TableDelegate},
     v_flex, ActiveTheme, ContextModal as _, Disableable, IconName, Sizable, StyledExt,
 };
+use ui_common::tokens;
 
 pub struct QueryEditor {
     db: DatabaseManager,
@@ -399,17 +400,8 @@ impl QueryEditor {
                     .child(
                         TextInput::new(&self.query_input)
                             .size_full()
-                            .font_family("monospace")
-                            .font(gpui::Font {
-                                family: "Jetbrains Mono".to_string().into(),
-                                weight: gpui::FontWeight::NORMAL,
-                                style: gpui::FontStyle::Normal,
-                                features: gpui::FontFeatures::default(),
-                                fallbacks: Some(gpui::FontFallbacks::from_fonts(vec![
-                                    "monospace".to_string()
-                                ])),
-                            })
-                            .text_size(px(14.0))
+                            .font_family(tokens::MONO)
+                            .text_sm()
                             .border_0(),
                     ),
             )
