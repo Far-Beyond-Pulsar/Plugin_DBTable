@@ -16,7 +16,7 @@ use ui::{
     dock::{DockChannel, Panel, PanelEvent},
     h_flex,
     table::Table,
-    v_flex, ActiveTheme, Disableable, Icon, IconName, Sizable, StyledExt,
+    v_flex, ActiveTheme, Disableable, Icon, IconName, Sizable,
 };
 
 mod sharing;
