@@ -7,6 +7,7 @@ use crate::{
 };
 use editor_task_queue::{TaskDescription, TaskDuration};
 use gpui::{prelude::*, *};
+use plugin_editor_api::{DocumentId, EditorMenu, EditorMenuStrip, Redo, Undo, UndoService};
 use rust_i18n::t;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -132,7 +133,8 @@ impl DataTableEditor {
             |this: &mut Self, read, cx| {
                 match read {
                     Ok(read) => {
-                        (this.db, this.available_tables) = read.into_manager();
+                        let history = this.db.history.clone();
+                        (this.db, this.available_tables) = read.into_manager(history);
                         this.unloaded = None;
                     }
                     Err(error) => {
@@ -144,6 +146,35 @@ impl DataTableEditor {
             },
         ));
         this
+    }
+
+    /// Use the host's undo histories: this database's is registered there.
+    pub fn set_undo_service(&self, service: &UndoService) {
+        if let Some(path) = &self.database_path {
+            service.adopt(&DocumentId::for_path(path), &self.db.history);
+        }
+    }
+
+    /// Undo or Redo of the keys and the menu. The keys reach the editor before
+    /// a text field in it, where they act on the text: the field's own binding
+    /// has its turn when the editor lets the action pass.
+    fn step_or_leave_to_field(&mut self, forward: bool, window: &Window, cx: &mut Context<Self>) {
+        if window.context_stack().iter().any(|c| c.contains("Input")) {
+            cx.propagate();
+        } else {
+            self.step(forward, cx);
+        }
+    }
+
+    /// Take the last edit of the database back, or make the last one taken
+    /// back again.
+    pub fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
+        match self.db.step(forward) {
+            Ok(true) => {}
+            Ok(false) => tracing::warn!("table editor: nothing left of that edit to step through"),
+            Err(e) => tracing::error!("Failed to undo or redo: {e}"),
+        }
+        self.refresh_views(cx);
     }
 
     pub fn register_type_schema(&mut self, schema: TypeSchema) -> anyhow::Result<()> {
@@ -373,7 +404,32 @@ impl DataTableEditor {
         }
     }
 
-    pub fn add_new_row(&mut self, cx: &mut Context<Self>) -> anyhow::Result<()> {
+    /// Write the cell being edited in the tab in front and give the editor the
+    /// keys, so that Undo acts on what is done to the rows next. A value that
+    /// cannot be written stays in edit, or goes when `drop_rejected`.
+    fn leave_cell(&mut self, drop_rejected: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let tab = self.active_tab_idx.and_then(|idx| self.open_tabs.get(idx));
+        if let Some(TabType::Table { view, .. }) = tab.map(|tab| &tab.tab_type) {
+            let left = view.update(cx, |table, cx| {
+                let cell = table.delegate_mut();
+                if drop_rejected {
+                    cell.finish_edit(cx);
+                    return true;
+                }
+                cell.save_editing_cell(cx).is_ok()
+            });
+            if left {
+                self.focus_handle.focus(window, cx);
+            }
+        }
+    }
+
+    pub fn add_new_row(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
+        self.leave_cell(false, window, cx);
         if let Some(active_idx) = self.active_tab_idx {
             if let Some(tab) = self.open_tabs.get(active_idx) {
                 if let TabType::Table { view, name: _, .. } = &tab.tab_type {
@@ -390,7 +446,13 @@ impl DataTableEditor {
         Ok(())
     }
 
-    pub fn delete_selected_row(&mut self, cx: &mut Context<Self>) -> anyhow::Result<()> {
+    pub fn delete_selected_row(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
+        // A value typed into the row comes back with it.
+        self.leave_cell(true, window, cx);
         if let Some(active_idx) = self.active_tab_idx {
             if let Some(tab) = self.open_tabs.get(active_idx) {
                 if let TabType::Table { view, name: _, .. } = &tab.tab_type {
@@ -428,7 +490,12 @@ impl DataTableEditor {
         Ok(())
     }
 
-    pub fn duplicate_selected_row(&mut self, cx: &mut Context<Self>) -> anyhow::Result<()> {
+    pub fn duplicate_selected_row(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
+        self.leave_cell(false, window, cx);
         if let Some(active_idx) = self.active_tab_idx {
             if let Some(tab) = self.open_tabs.get(active_idx) {
                 if let TabType::Table { view, .. } = &tab.tab_type {
@@ -479,6 +546,18 @@ impl DataTableEditor {
         rust_i18n::t!("Table.Stats.NoSelection").to_string()
     }
 
+    fn edit_menu(&self) -> EditorMenuStrip {
+        EditorMenuStrip::new("table-editor-menus")
+            .menu(
+                EditorMenu::new(t!("Table.Menu.Edit").to_string()).undo_redo(
+                    t!("Table.Menu.Undo").to_string(),
+                    t!("Table.Menu.Redo").to_string(),
+                    Some(self.db.history.clone() as _),
+                ),
+            )
+            .action_context(self.focus_handle.clone())
+    }
+
     fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let is_table_tab = self
             .active_tab_idx
@@ -498,6 +577,7 @@ impl DataTableEditor {
                 .bg(cx.theme().muted.opacity(0.3))
                 .border_b_1()
                 .border_color(cx.theme().border)
+                .child(self.edit_menu())
                 .child(
                     Button::new("add-row")
                         .icon(IconName::Plus)
@@ -505,8 +585,8 @@ impl DataTableEditor {
                         .small()
                         .primary()
                         .disabled(!is_table_tab)
-                        .on_click(cx.listener(|editor, _, _, cx| {
-                            if let Err(e) = editor.add_new_row(cx) {
+                        .on_click(cx.listener(|editor, _, window, cx| {
+                            if let Err(e) = editor.add_new_row(window, cx) {
                                 tracing::error!("Failed to add row: {}", e);
                             }
                             cx.notify();
@@ -520,8 +600,8 @@ impl DataTableEditor {
                         .small()
                         .outline()
                         .disabled(!is_table_tab)
-                        .on_click(cx.listener(|editor, _, _, cx| {
-                            if let Err(e) = editor.duplicate_selected_row(cx) {
+                        .on_click(cx.listener(|editor, _, window, cx| {
+                            if let Err(e) = editor.duplicate_selected_row(window, cx) {
                                 tracing::error!("Failed to duplicate row: {}", e);
                             }
                             cx.notify();
@@ -534,8 +614,8 @@ impl DataTableEditor {
                         .small()
                         .outline()
                         .disabled(!is_table_tab)
-                        .on_click(cx.listener(|editor, _, _, cx| {
-                            if let Err(e) = editor.delete_selected_row(cx) {
+                        .on_click(cx.listener(|editor, _, window, cx| {
+                            if let Err(e) = editor.delete_selected_row(window, cx) {
                                 tracing::error!("Failed to delete row: {}", e);
                             }
                             cx.notify();
@@ -848,6 +928,13 @@ impl Render for DataTableEditor {
         v_flex()
             .size_full()
             .bg(cx.theme().background)
+            .track_focus(&self.focus_handle)
+            .on_action(cx.listener(|this, _: &Undo, window, cx| {
+                this.step_or_leave_to_field(false, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &Redo, window, cx| {
+                this.step_or_leave_to_field(true, window, cx)
+            }))
             .child(toolbar)
             .child(
                 h_flex().flex_1().w_full().child(sidebar).child(
@@ -873,4 +960,123 @@ pub fn create_data_table_editor_with_db(
     cx: &mut App,
 ) -> anyhow::Result<Entity<DataTableEditor>> {
     Ok(cx.new(|cx| DataTableEditor::open_database(path, window, cx)))
+}
+
+#[cfg(test)]
+mod undo_tests {
+    // Named one by one: a glob would bring in gpui's own `test` attribute.
+    use super::DataTableEditor;
+    use crate::reflection::{SqlType, TypeSchema};
+    use gpui::{
+        AppContext as _, Entity, Focusable as _, Modifiers, TestAppContext, VisualTestContext,
+    };
+    use serde_json::json;
+
+    /// The editor of a table with the rows "a" and "b", open and in front, in
+    /// a window with the keys the host binds.
+    fn open(cx: &mut TestAppContext) -> (Entity<DataTableEditor>, &mut VisualTestContext) {
+        cx.update(|cx| {
+            ui::init(cx);
+            ui::themes::init(cx);
+            plugin_editor_api::bind_undo_keys(cx);
+        });
+        let mut editor = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let entity = cx.new(|cx| {
+                let mut editor = DataTableEditor::new(window, cx);
+                let mut things = TypeSchema::new("Thing");
+                things.table_name = "things".into();
+                things.add_field("name", SqlType::Text, true);
+                editor.register_type_schema(things).unwrap();
+                for name in ["a", "b"] {
+                    editor.db.insert_row("things", vec![json!(name)]).unwrap();
+                }
+                plugin_editor_api::undo::lock(&editor.db.history).clear();
+                editor.select_table("things".into(), window, cx).unwrap();
+                editor
+            });
+            editor = Some(entity.clone());
+            ui::Root::new(entity.into(), window, cx)
+        });
+        cx.run_until_parked();
+        (editor.unwrap(), cx)
+    }
+
+    /// The names the open tab shows.
+    fn shown(editor: &Entity<DataTableEditor>, cx: &VisualTestContext) -> Vec<String> {
+        editor.read_with(cx, |editor, cx| {
+            let super::TabType::Table { view, .. } = &editor.open_tabs[0].tab_type else {
+                panic!("a table");
+            };
+            let rows = view.read(cx).delegate().rows();
+            rows.iter()
+                .map(|row| row.cells[0].display.clone())
+                .collect()
+        })
+    }
+
+    fn table(
+        editor: &Entity<DataTableEditor>,
+        cx: &VisualTestContext,
+    ) -> Entity<ui::table::Table<crate::table_view::DataTableView>> {
+        editor.read_with(cx, |editor, _| match &editor.open_tabs[0].tab_type {
+            super::TabType::Table { view, .. } => view.clone(),
+            super::TabType::Query { .. } => panic!("a table"),
+        })
+    }
+
+    #[gpui::test]
+    fn a_deleted_row_comes_back_with_the_keys_and_the_menu(cx: &mut TestAppContext) {
+        let (editor, cx) = open(cx);
+        // A click on a cell selects its row and starts to edit it.
+        let view = table(&editor, cx);
+        view.update_in(cx, |table, window, cx| {
+            let rows = table.delegate_mut();
+            rows.state.selected_row = Some(0);
+            rows.start_edit_cell(0, 1, window, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        editor.update_in(cx, |editor, window, cx| {
+            editor.delete_selected_row(window, cx).unwrap()
+        });
+        cx.run_until_parked();
+        assert_eq!(shown(&editor, cx), ["b"]);
+        cx.simulate_keystrokes("secondary-z");
+        assert_eq!(shown(&editor, cx), ["a", "b"]);
+        cx.simulate_keystrokes("secondary-shift-z");
+        assert_eq!(shown(&editor, cx), ["b"]);
+        cx.run_until_parked();
+
+        let menu = format!("editor-menu-{}", rust_i18n::t!("Table.Menu.Edit"));
+        let button = cx.debug_bounds(menu.leak()).expect("the Edit menu");
+        cx.simulate_click(button.center(), Modifiers::none());
+        cx.run_until_parked();
+        cx.simulate_keystrokes("down enter");
+        cx.run_until_parked();
+        assert_eq!(shown(&editor, cx), ["a", "b"]);
+    }
+
+    #[gpui::test]
+    fn the_keys_act_on_the_text_of_a_cell_and_then_on_the_table(cx: &mut TestAppContext) {
+        let (editor, cx) = open(cx);
+        let view = table(&editor, cx);
+        view.update_in(cx, |table, window, cx| {
+            table.delegate_mut().start_edit_cell(1, 1, window, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.simulate_input("xy");
+        cx.simulate_keystrokes("secondary-z");
+        cx.simulate_input("z");
+        assert_eq!(shown(&editor, cx), ["a", "b"], "nothing is written yet");
+        // The simulated key would type a line break too, which no keyboard does.
+        cx.dispatch_action(ui::input::Enter { secondary: false });
+        cx.run_until_parked();
+        assert_eq!(shown(&editor, cx), ["a", "bz"]);
+        cx.simulate_keystrokes("secondary-z");
+        assert_eq!(shown(&editor, cx), ["a", "b"]);
+        cx.simulate_keystrokes("secondary-shift-z");
+        assert_eq!(shown(&editor, cx), ["a", "bz"]);
+    }
 }

@@ -16,6 +16,14 @@ Table.Toolbar.CopyAsSql: SQL としてコピー
 Table.Toolbar.CopyAsSqlTooltip: 選択した行を INSERT 文としてコピー
 Table.Toolbar.Refresh: 更新
 Table.Toolbar.NewQuery: 新しいクエリ
+Table.Menu.Edit: 編集
+Table.Menu.Undo: 元に戻す
+Table.Menu.Redo: やり直し
+Table.Undo.EditCell: セルを編集
+Table.Undo.AddRow: 行を追加
+Table.Undo.DuplicateRow: 行を複製
+Table.Undo.DeleteRow: 行を削除
+Table.Undo.RunSql: SQL を実行
 Table.Sidebar.InMemory: インメモリデータベース
 Table.Sidebar.Explorer: データベースエクスプローラー
 Table.Panel.Database: データベース

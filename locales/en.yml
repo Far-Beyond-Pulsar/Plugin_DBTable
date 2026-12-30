@@ -16,6 +16,14 @@ Table.Toolbar.CopyAsSql: Copy as SQL
 Table.Toolbar.CopyAsSqlTooltip: Copy selected row as INSERT statement
 Table.Toolbar.Refresh: Refresh
 Table.Toolbar.NewQuery: New Query
+Table.Menu.Edit: Edit
+Table.Menu.Undo: Undo
+Table.Menu.Redo: Redo
+Table.Undo.EditCell: Edit cell
+Table.Undo.AddRow: Add row
+Table.Undo.DuplicateRow: Duplicate row
+Table.Undo.DeleteRow: Delete row
+Table.Undo.RunSql: Run SQL
 Table.Sidebar.InMemory: In-Memory Database
 Table.Sidebar.Explorer: Database Explorer
 Table.Panel.Database: Database

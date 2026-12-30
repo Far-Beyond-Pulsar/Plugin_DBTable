@@ -16,6 +16,14 @@ Table.Toolbar.CopyAsSql: 复制为 SQL
 Table.Toolbar.CopyAsSqlTooltip: 将所选行复制为 INSERT 语句
 Table.Toolbar.Refresh: 刷新
 Table.Toolbar.NewQuery: 新建查询
+Table.Menu.Edit: 编辑
+Table.Menu.Undo: 撤销
+Table.Menu.Redo: 重做
+Table.Undo.EditCell: 编辑单元格
+Table.Undo.AddRow: 添加行
+Table.Undo.DuplicateRow: 复制行
+Table.Undo.DeleteRow: 删除行
+Table.Undo.RunSql: 运行 SQL
 Table.Sidebar.InMemory: 内存数据库
 Table.Sidebar.Explorer: 数据库资源管理器
 Table.Panel.Database: 数据库

@@ -34,13 +34,17 @@ impl BuiltinEditorProvider for TableEditorBuiltinProvider {
     fn create_editor(
         &self,
         file_path: PathBuf,
-        _editor_context: &EditorContext,
+        editor_context: &EditorContext,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Arc<dyn PanelView>, PluginError> {
         use crate::DataTableEditor;
 
-        let panel = cx.new(|cx| DataTableEditor::open_database(file_path.clone(), window, cx));
+        let panel = cx.new(|cx| {
+            let editor = DataTableEditor::open_database(file_path.clone(), window, cx);
+            editor.set_undo_service(&editor_context.services.undo);
+            editor
+        });
 
         Ok(Arc::new(panel))
     }
