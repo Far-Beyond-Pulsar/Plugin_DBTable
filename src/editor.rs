@@ -13,16 +13,16 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use ui::{
     button::{Button, ButtonVariants},
-    divider::Divider,
     dock::{DockChannel, Panel, PanelEvent},
     h_flex,
-    table::Table,
-    v_flex, ActiveTheme, Disableable, Icon, IconName, Sizable, StyledExt,
+    table::{Table, TableEvent},
+    v_flex, ActiveTheme, Disableable, Icon, IconName, Sizable,
 };
 
 mod sharing;
 
 use ui_common::in_task::InTask as _;
+use ui_common::{chrome, tokens};
 
 #[derive(Clone, Debug)]
 enum TabType {
@@ -317,6 +317,13 @@ impl DataTableEditor {
             table.col_fixed = true;
             table.col_resizable = true;
             table.sortable = true;
+            // The row the table highlights is the one Delete, Duplicate and Copy act on.
+            cx.subscribe_self(|table: &mut Table<DataTableView>, event: &TableEvent, _| {
+                if let TableEvent::SelectRow(row) = event {
+                    table.delegate_mut().state.selected_row = Some(*row);
+                }
+            })
+            .detach();
             // A cell still being edited is written as the table goes.
             cx.on_release(|table: &mut Table<DataTableView>, cx| {
                 table.delegate_mut().finish_edit(cx)
@@ -450,7 +457,7 @@ impl DataTableEditor {
                                 tracing::error!("Failed to delete row: {}", e);
                             } else {
                                 delegate.state.selected_row = None;
-                                cx.notify();
+                                table.clear_selection(cx);
                             }
                         }
                     });
@@ -554,100 +561,93 @@ impl DataTableEditor {
             })
             .unwrap_or(false);
 
-        v_flex().w_full().gap_0().child(
-            // Main toolbar
-            h_flex()
-                .w_full()
-                .gap_2()
-                .p_2()
-                .bg(cx.theme().muted.opacity(0.3))
-                .border_b_1()
-                .border_color(cx.theme().border)
-                .child(self.edit_menu())
-                .child(
-                    Button::new("add-row")
-                        .icon(IconName::Plus)
-                        .label(t!("Table.Toolbar.AddRow").to_string())
-                        .small()
-                        .primary()
-                        .disabled(!is_table_tab)
-                        .on_click(cx.listener(|editor, _, window, cx| {
-                            if let Err(e) = editor.add_new_row(window, cx) {
-                                tracing::error!("Failed to add row: {}", e);
-                            }
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    Button::new("duplicate-row")
-                        .icon(IconName::Copy)
-                        .label(t!("Table.Toolbar.Duplicate").to_string())
-                        .tooltip(t!("Table.Toolbar.DuplicateTooltip").to_string())
-                        .small()
-                        .outline()
-                        .disabled(!is_table_tab)
-                        .on_click(cx.listener(|editor, _, window, cx| {
-                            if let Err(e) = editor.duplicate_selected_row(window, cx) {
-                                tracing::error!("Failed to duplicate row: {}", e);
-                            }
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    Button::new("delete-row")
-                        .icon(IconName::Close)
-                        .label(t!("Table.Toolbar.Delete").to_string())
-                        .small()
-                        .outline()
-                        .disabled(!is_table_tab)
-                        .on_click(cx.listener(|editor, _, window, cx| {
-                            if let Err(e) = editor.delete_selected_row(window, cx) {
-                                tracing::error!("Failed to delete row: {}", e);
-                            }
-                            cx.notify();
-                        })),
-                )
-                .child(Divider::vertical().h_6())
-                .child(
-                    Button::new("copy-as-insert")
-                        .icon(IconName::Code)
-                        .label(t!("Table.Toolbar.CopyAsSql").to_string())
-                        .tooltip(t!("Table.Toolbar.CopyAsSqlTooltip").to_string())
-                        .small()
-                        .outline()
-                        .disabled(!is_table_tab)
-                        .on_click(cx.listener(|editor, _, _, cx| {
-                            editor.copy_row_as_sql(cx);
-                            cx.notify();
-                        })),
-                )
-                .child(Divider::vertical().h_6())
-                .child(
-                    Button::new("refresh")
-                        .icon(IconName::Refresh)
-                        .label(t!("Table.Toolbar.Refresh").to_string())
-                        .small()
-                        .outline()
-                        .disabled(!is_table_tab)
-                        .on_click(cx.listener(|editor, _, _, cx| {
-                            if let Err(e) = editor.refresh_data(cx) {
-                                tracing::error!("Failed to refresh: {}", e);
-                            }
-                            cx.notify();
-                        })),
-                )
-                .child(Divider::vertical().h_6())
-                .child(
-                    Button::new("new-query")
-                        .icon(IconName::Code)
-                        .label(t!("Table.Toolbar.NewQuery").to_string())
-                        .small()
-                        .outline()
-                        .on_click(cx.listener(|editor, _, window, cx| {
-                            editor.open_query_tab(window, cx);
-                        })),
-                ),
-        )
+        chrome::toolbar(cx)
+            .gap_2()
+            .child(self.edit_menu())
+            .child(chrome::divider(cx))
+            .child(
+                Button::new("add-row")
+                    .icon(IconName::Plus)
+                    .label(t!("Table.Toolbar.AddRow").to_string())
+                    .small()
+                    .primary()
+                    .disabled(!is_table_tab)
+                    .on_click(cx.listener(|editor, _, window, cx| {
+                        if let Err(e) = editor.add_new_row(window, cx) {
+                            tracing::error!("Failed to add row: {}", e);
+                        }
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("duplicate-row")
+                    .icon(IconName::Copy)
+                    .label(t!("Table.Toolbar.Duplicate").to_string())
+                    .tooltip(t!("Table.Toolbar.DuplicateTooltip").to_string())
+                    .small()
+                    .outline()
+                    .disabled(!is_table_tab)
+                    .on_click(cx.listener(|editor, _, window, cx| {
+                        if let Err(e) = editor.duplicate_selected_row(window, cx) {
+                            tracing::error!("Failed to duplicate row: {}", e);
+                        }
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("delete-row")
+                    .icon(IconName::Trash)
+                    .label(t!("Table.Toolbar.Delete").to_string())
+                    .small()
+                    .outline()
+                    .disabled(!is_table_tab)
+                    .on_click(cx.listener(|editor, _, window, cx| {
+                        if let Err(e) = editor.delete_selected_row(window, cx) {
+                            tracing::error!("Failed to delete row: {}", e);
+                        }
+                        cx.notify();
+                    })),
+            )
+            .child(chrome::divider(cx))
+            .child(
+                Button::new("copy-as-insert")
+                    .icon(IconName::Code)
+                    .label(t!("Table.Toolbar.CopyAsSql").to_string())
+                    .tooltip(t!("Table.Toolbar.CopyAsSqlTooltip").to_string())
+                    .small()
+                    .outline()
+                    .disabled(!is_table_tab)
+                    .on_click(cx.listener(|editor, _, _, cx| {
+                        editor.copy_row_as_sql(cx);
+                        cx.notify();
+                    })),
+            )
+            .child(chrome::divider(cx))
+            .child(
+                Button::new("refresh")
+                    .icon(IconName::Refresh)
+                    .label(t!("Table.Toolbar.Refresh").to_string())
+                    .small()
+                    .outline()
+                    .disabled(!is_table_tab)
+                    .on_click(cx.listener(|editor, _, _, cx| {
+                        if let Err(e) = editor.refresh_data(cx) {
+                            tracing::error!("Failed to refresh: {}", e);
+                        }
+                        cx.notify();
+                    })),
+            )
+            .child(chrome::divider(cx))
+            .child(
+                Button::new("new-query")
+                    .icon(IconName::Code)
+                    .label(t!("Table.Toolbar.NewQuery").to_string())
+                    .small()
+                    .outline()
+                    .on_click(cx.listener(|editor, _, window, cx| {
+                        editor.open_query_tab(window, cx);
+                    })),
+            )
     }
 
     fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -677,29 +677,12 @@ impl DataTableEditor {
             .bg(cx.theme().muted.opacity(0.2))
             .border_r_1()
             .border_color(cx.theme().border)
-            .font_family("monospace")
-            .font(gpui::Font {
-                family: "Jetbrains Mono".to_string().into(),
-                weight: gpui::FontWeight::NORMAL,
-                style: gpui::FontStyle::Normal,
-                features: gpui::FontFeatures::default(),
-                fallbacks: Some(gpui::FontFallbacks::from_fonts(vec!["monospace".to_string()])),
-            })
             .child(
-                // Header
-                div()
-                    .w_full()
-                    .px_4()
-                    .py_3()
-                    .border_b_1()
-                    .border_color(cx.theme().border)
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_semibold()
-                            .text_color(cx.theme().foreground)
-                            .child(t!("Table.Sidebar.Explorer").to_string())
-                    )
+                chrome::titled_header(
+                    IconName::Database,
+                    t!("Table.Sidebar.Explorer").to_string(),
+                    cx,
+                )
             )
             .child(
                 // Database item (like a folder)
@@ -708,14 +691,14 @@ impl DataTableEditor {
                     .items_center()
                     .gap_2()
                     .h(px(28.0))
-                    .pl(px(12.0))
+                    .pl_3()
                     .pr_3()
                     .rounded_md()
                     .cursor_pointer()
-                    .hover(|style| style.bg(cx.theme().accent.opacity(0.1)))
+                    .hover(|style| style.bg(cx.theme().accent.opacity(0.5)))
                     .child(
                         Icon::new(IconName::Database)
-                            .size_4()
+                            .size(tokens::ICON_BUTTON)
                             .text_color(cx.theme().foreground)
                     )
                     .child(
@@ -750,17 +733,17 @@ impl DataTableEditor {
                                 .items_center()
                                 .gap_2()
                                 .h(px(28.0))
-                                .pl(px(28.0)) // Indented to show hierarchy
+                                .pl_7() // Indented to show hierarchy
                                 .pr_3()
                                 .rounded_md()
                                 .cursor_pointer()
                                 .when(is_open, |style| style.bg(cx.theme().accent))
                                 .when(!is_open, |style| {
-                                    style.hover(|style| style.bg(cx.theme().accent.opacity(0.1)))
+                                    style.hover(|style| style.bg(cx.theme().accent.opacity(0.5)))
                                 })
                                 .child(
                                     Icon::new(IconName::Table)
-                                        .size_4()
+                                        .size(tokens::ICON_BUTTON)
                                         .when(is_open, |icon| icon.text_color(cx.theme().accent_foreground))
                                         .when(!is_open, |icon| icon.text_color(cx.theme().foreground))
                                 )
@@ -1046,6 +1029,21 @@ mod undo_tests {
         editor.update(cx, |editor, cx| editor.copy_row_as_sql(cx));
         let copied = cx.read_from_clipboard().and_then(|item| item.text());
         assert_eq!(copied, Some(sql));
+    }
+
+    #[gpui::test]
+    fn delete_takes_the_row_the_table_highlights(cx: &mut TestAppContext) {
+        let (editor, cx) = open(cx);
+        let view = table(&editor, cx);
+        view.update(cx, |table, cx| table.set_selected_row(1, cx));
+        cx.run_until_parked();
+        editor.update_in(cx, |editor, window, cx| {
+            editor.delete_selected_row(window, cx).unwrap()
+        });
+        cx.run_until_parked();
+        assert_eq!(shown(&editor, cx), ["a"]);
+        let highlighted = view.read_with(cx, |table, _| table.selected_row());
+        assert_eq!(highlighted, None, "nothing is left to act on");
     }
 
     #[gpui::test]
