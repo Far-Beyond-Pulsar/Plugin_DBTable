@@ -21,31 +21,25 @@ ui      = { workspace = true }
 
 ui_common = { workspace = true }
 editor_task_queue = { workspace = true }
-ui_types_common = { workspace = true }
-
-# Engine dependencies
-engine_state = { workspace = true }
 
 # Utilities
-uuid = { version = "1.11", features = ["v4", "serde"] }
-parking_lot = "0.12"
-tracing = "0.1"
-log = "0.4"
+uuid = { workspace = true, features = ["serde"] }
+parking_lot = { workspace = true }
+tracing = { workspace = true }
+log = { workspace = true }
 rust-i18n.workspace = true
-anyhow = "1.0"
+anyhow = { workspace = true }
 
 # Serialization
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-
-# Async operations
-futures = "0.3"
+serde = { workspace = true }
+serde_json = { workspace = true }
 
 # Database
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { workspace = true }
 
-# Pin to satisfy both ui (^5) and gpui-ce (^5.3.5)
-open = "5.3.5"
+[dev-dependencies]
+# Headless tests drive the editor in a test window.
+gpui-ce = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

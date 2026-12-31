@@ -178,7 +178,7 @@ impl DataTableView {
             crate::reflection::SqlType::Real => value
                 .parse::<f64>()
                 .ok()
-                .and_then(|v| serde_json::Number::from_f64(v))
+                .and_then(serde_json::Number::from_f64)
                 .map(serde_json::Value::Number)
                 .ok_or_else(|| t!("Table.Validation.Number", value = value).to_string()),
             crate::reflection::SqlType::Boolean => match value.to_lowercase().as_str() {
