@@ -2,7 +2,7 @@ use crate::{
     database::{DatabaseManager, ReadDatabase},
     query_editor::QueryEditorView,
     reflection::TypeSchema,
-    table_view::DataTableView,
+    table_view::{keeping_selection, DataTableView},
     workspace_panels::{QueryPanelWrapper, TablePanelWrapper, WelcomePanelWrapper},
 };
 use editor_task_queue::{TaskDescription, TaskDuration};
@@ -317,10 +317,11 @@ impl DataTableEditor {
             table.col_fixed = true;
             table.col_resizable = true;
             table.sortable = true;
-            // The row the table highlights is the one Delete, Duplicate and Copy act on.
-            cx.subscribe_self(|table: &mut Table<DataTableView>, event: &TableEvent, _| {
-                if let TableEvent::SelectRow(row) = event {
-                    table.delegate_mut().state.selected_row = Some(*row);
+            // Delete, Duplicate and Copy act on the table's selected row, which a selected column
+            // would leave in place without its highlight.
+            cx.subscribe_self(|table: &mut Table<DataTableView>, event: &TableEvent, cx| {
+                if let TableEvent::SelectColumn(_) = event {
+                    table.clear_selection(cx);
                 }
             })
             .detach();
@@ -405,12 +406,13 @@ impl DataTableEditor {
         let tab = self.active_tab_idx.and_then(|idx| self.open_tabs.get(idx));
         if let Some(TabType::Table { view, .. }) = tab.map(|tab| &tab.tab_type) {
             let left = view.update(cx, |table, cx| {
-                let cell = table.delegate_mut();
-                if drop_rejected {
-                    cell.finish_edit(cx);
-                    return true;
-                }
-                cell.save_editing_cell(cx).is_ok()
+                keeping_selection(table, cx, |cell, cx| {
+                    if drop_rejected {
+                        cell.finish_edit(cx);
+                        return true;
+                    }
+                    cell.save_editing_cell(cx).is_ok()
+                })
             });
             if left {
                 self.focus_handle.focus(window, cx);
@@ -428,7 +430,7 @@ impl DataTableEditor {
             if let Some(tab) = self.open_tabs.get(active_idx) {
                 if let TabType::Table { view, .. } = &tab.tab_type {
                     view.update(cx, |table, cx| {
-                        if let Err(e) = table.delegate_mut().add_new_row() {
+                        if let Err(e) = keeping_selection(table, cx, |rows, _| rows.add_new_row()) {
                             tracing::error!("Failed to add row: {}", e);
                         } else {
                             cx.notify();
@@ -451,12 +453,10 @@ impl DataTableEditor {
             if let Some(tab) = self.open_tabs.get(active_idx) {
                 if let TabType::Table { view, .. } = &tab.tab_type {
                     view.update(cx, |table, cx| {
-                        let delegate = table.delegate_mut();
-                        if let Some(selected_row) = delegate.state.selected_row {
-                            if let Err(e) = delegate.delete_row(selected_row) {
+                        if let Some(selected_row) = table.selected_row() {
+                            if let Err(e) = table.delegate_mut().delete_row(selected_row) {
                                 tracing::error!("Failed to delete row: {}", e);
                             } else {
-                                delegate.state.selected_row = None;
                                 table.clear_selection(cx);
                             }
                         }
@@ -472,8 +472,9 @@ impl DataTableEditor {
             if let Some(tab) = self.open_tabs.get(active_idx) {
                 if let TabType::Table { view, .. } = &tab.tab_type {
                     view.update(cx, |table, cx| {
-                        let delegate = table.delegate_mut();
-                        if let Err(e) = delegate.refresh_rows(0, 1000) {
+                        if let Err(e) =
+                            keeping_selection(table, cx, |rows, _| rows.refresh_rows(0, 1000))
+                        {
                             tracing::error!("Failed to refresh rows: {}", e);
                         }
                         cx.notify();
@@ -494,9 +495,10 @@ impl DataTableEditor {
             if let Some(tab) = self.open_tabs.get(active_idx) {
                 if let TabType::Table { view, .. } = &tab.tab_type {
                     view.update(cx, |table, cx| {
-                        let delegate = table.delegate_mut();
-                        if let Some(selected_row) = delegate.state.selected_row {
-                            if let Err(e) = delegate.duplicate_row(selected_row) {
+                        if let Some(selected_row) = table.selected_row() {
+                            if let Err(e) = keeping_selection(table, cx, |rows, _| {
+                                rows.duplicate_row(selected_row)
+                            }) {
                                 tracing::error!("Failed to duplicate row: {}", e);
                             } else {
                                 tracing::debug!("✓ Row duplicated successfully");
@@ -515,9 +517,8 @@ impl DataTableEditor {
             if let Some(tab) = self.open_tabs.get(active_idx) {
                 if let TabType::Table { view, .. } = &tab.tab_type {
                     view.update(cx, |table, cx| {
-                        let delegate = table.delegate();
-                        if let Some(selected_row) = delegate.state.selected_row {
-                            if let Some(sql) = delegate.copy_row_as_insert(selected_row) {
+                        if let Some(selected_row) = table.selected_row() {
+                            if let Some(sql) = table.delegate().copy_row_as_insert(selected_row) {
                                 cx.write_to_clipboard(ClipboardItem::new_string(sql));
                             }
                         }
@@ -987,9 +988,8 @@ mod undo_tests {
         // A click on a cell selects its row and starts to edit it.
         let view = table(&editor, cx);
         view.update_in(cx, |table, window, cx| {
-            let rows = table.delegate_mut();
-            rows.state.selected_row = Some(0);
-            rows.start_edit_cell(0, 1, window, cx);
+            table.set_selected_row(0, cx);
+            table.delegate_mut().start_edit_cell(0, 1, window, cx);
             cx.notify();
         });
         cx.run_until_parked();
@@ -1017,10 +1017,12 @@ mod undo_tests {
     fn copying_a_row_puts_its_sql_on_the_clipboard(cx: &mut TestAppContext) {
         let (editor, cx) = open(cx);
         let view = table(&editor, cx);
-        let sql = view.update(cx, |table, _| {
-            let rows = table.delegate_mut();
-            rows.state.selected_row = Some(1);
-            rows.copy_row_as_insert(1).expect("the row as SQL")
+        let sql = view.update(cx, |table, cx| {
+            table.set_selected_row(1, cx);
+            table
+                .delegate()
+                .copy_row_as_insert(1)
+                .expect("the row as SQL")
         });
         assert!(
             sql.starts_with("INSERT INTO") && sql.contains("'b'"),
@@ -1044,6 +1046,73 @@ mod undo_tests {
         assert_eq!(shown(&editor, cx), ["a"]);
         let highlighted = view.read_with(cx, |table, _| table.selected_row());
         assert_eq!(highlighted, None, "nothing is left to act on");
+    }
+
+    #[gpui::test]
+    fn delete_after_escape_takes_no_row(cx: &mut TestAppContext) {
+        let (editor, cx) = open(cx);
+        let view = table(&editor, cx);
+        view.update_in(cx, |table, window, cx| {
+            table.set_selected_row(1, cx);
+            table.focus_handle(cx).focus(window, cx);
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("escape");
+        assert_eq!(view.read_with(cx, |table, _| table.selected_row()), None);
+        editor.update_in(cx, |editor, window, cx| {
+            editor.delete_selected_row(window, cx).unwrap()
+        });
+        assert_eq!(shown(&editor, cx), ["a", "b"]);
+    }
+
+    #[gpui::test]
+    fn delete_after_selecting_a_column_takes_no_row(cx: &mut TestAppContext) {
+        let (editor, cx) = open(cx);
+        let view = table(&editor, cx);
+        view.update(cx, |table, cx| table.set_selected_row(1, cx));
+        view.update(cx, |table, cx| table.set_selected_col(1, cx));
+        cx.run_until_parked();
+        editor.update_in(cx, |editor, window, cx| {
+            editor.delete_selected_row(window, cx).unwrap()
+        });
+        assert_eq!(shown(&editor, cx), ["a", "b"]);
+    }
+
+    /// Shows the rows with a "b", highlights the row at `selected` and types "z" over the row at
+    /// `edited`, which takes it out of the filter. Then Delete.
+    fn delete_after_an_edit_under_a_filter(
+        cx: &mut TestAppContext,
+        selected: usize,
+        edited: usize,
+    ) -> Vec<String> {
+        let (editor, cx) = open(cx);
+        editor.update(cx, |editor, _| {
+            editor.db.insert_row("things", vec![json!("ab")]).unwrap();
+        });
+        let view = table(&editor, cx);
+        view.update_in(cx, |table, window, cx| {
+            table.delegate_mut().set_filter("b".into()).unwrap();
+            table.set_selected_row(selected, cx);
+            table.delegate_mut().start_edit_cell(edited, 1, window, cx);
+            let input = table.delegate().state.edit_input.clone().expect("an edit");
+            input.update(cx, |input, cx| input.set_value("z", window, cx));
+        });
+        cx.run_until_parked();
+        editor.update_in(cx, |editor, window, cx| {
+            editor.delete_selected_row(window, cx).unwrap()
+        });
+        cx.run_until_parked();
+        shown(&editor, cx)
+    }
+
+    #[gpui::test]
+    fn delete_follows_the_highlighted_row_through_a_filtered_edit(cx: &mut TestAppContext) {
+        assert_eq!(delete_after_an_edit_under_a_filter(cx, 1, 0), ["a", "z"]);
+    }
+
+    #[gpui::test]
+    fn delete_takes_no_row_once_an_edit_filters_the_highlighted_one_out(cx: &mut TestAppContext) {
+        assert_eq!(delete_after_an_edit_under_a_filter(cx, 0, 0), ["ab"]);
     }
 
     #[gpui::test]
