@@ -490,43 +490,6 @@ impl DatabaseManager {
             self.write(|| collect(&mut stmt, column_count))
         }
     }
-
-    pub fn get_foreign_key_options(&self, table_name: &str) -> Result<Vec<(i64, String)>> {
-        let conn = self.connection.read();
-        let mut stmt = conn.prepare(&format!("SELECT id, * FROM {} ORDER BY id", table_name))?;
-
-        let column_count = stmt.column_count();
-        let rows = stmt.query_map([], |row| {
-            let id: i64 = row.get(0)?;
-            let mut display_parts = Vec::new();
-
-            for i in 1..column_count {
-                if let Ok(value) = CellValue::from_row(row, i) {
-                    if value.display != "NULL" {
-                        display_parts.push(value.display);
-                        if display_parts.len() >= 3 {
-                            break;
-                        }
-                    }
-                }
-            }
-
-            let display = if display_parts.is_empty() {
-                format!("ID: {}", id)
-            } else {
-                display_parts.join(" - ")
-            };
-
-            Ok((id, display))
-        })?;
-
-        let mut result = Vec::new();
-        for row in rows {
-            result.push(row?);
-        }
-
-        Ok(result)
-    }
 }
 
 fn collect(stmt: &mut rusqlite::Statement<'_>, column_count: usize) -> Result<Vec<Vec<CellValue>>> {

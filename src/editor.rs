@@ -25,14 +25,6 @@ mod sharing;
 use ui_common::in_task::InTask as _;
 
 #[derive(Clone, Debug)]
-pub enum DataTableEvent {
-    TableOpened(String),
-    TableClosed(usize),
-    QueryExecuted(String),
-    DataModified { table: String, row_id: i64 },
-}
-
-#[derive(Clone, Debug)]
 enum TabType {
     Table {
         name: String,
@@ -45,7 +37,6 @@ enum TabType {
 }
 
 struct EditorTab {
-    id: usize,
     tab_type: TabType,
 }
 
@@ -347,7 +338,6 @@ impl DataTableEditor {
         };
 
         let tab = EditorTab {
-            id: self.next_tab_id,
             tab_type: tab_type.clone(),
         };
 
@@ -358,7 +348,6 @@ impl DataTableEditor {
         // Add the new tab to the workspace efficiently
         self.add_pending_tabs_to_workspace(window, cx);
 
-        cx.emit(DataTableEvent::TableOpened(table_name));
         cx.notify();
 
         Ok(())
@@ -373,7 +362,6 @@ impl DataTableEditor {
         };
 
         let tab = EditorTab {
-            id: self.next_tab_id,
             tab_type: tab_type.clone(),
         };
 
@@ -389,8 +377,7 @@ impl DataTableEditor {
 
     pub fn close_tab(&mut self, tab_idx: usize, cx: &mut Context<Self>) {
         if tab_idx < self.open_tabs.len() {
-            let tab = self.open_tabs.remove(tab_idx);
-            cx.emit(DataTableEvent::TableClosed(tab.id));
+            self.open_tabs.remove(tab_idx);
 
             // Adjust active tab
             if self.open_tabs.is_empty() {
@@ -893,7 +880,6 @@ impl Focusable for DataTableEditor {
 }
 
 impl EventEmitter<PanelEvent> for DataTableEditor {}
-impl EventEmitter<DataTableEvent> for DataTableEditor {}
 
 impl Render for DataTableEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -947,18 +933,6 @@ impl Render for DataTableEditor {
             )
             .into_any_element()
     }
-}
-
-pub fn create_data_table_editor(window: &mut Window, cx: &mut App) -> Entity<DataTableEditor> {
-    cx.new(|cx| DataTableEditor::new(window, cx))
-}
-
-pub fn create_data_table_editor_with_db(
-    path: PathBuf,
-    window: &mut Window,
-    cx: &mut App,
-) -> anyhow::Result<Entity<DataTableEditor>> {
-    Ok(cx.new(|cx| DataTableEditor::open_database(path, window, cx)))
 }
 
 #[cfg(test)]

@@ -21,7 +21,6 @@ pub struct DataTableState {
     pub filter_text: String,
     pub validation_error: Option<String>,
     pub show_only_modified: bool,
-    pub copied_cell: Option<String>,
 }
 
 pub struct DataTableView {
@@ -71,7 +70,6 @@ impl DataTableView {
                 filter_text: String::new(),
                 validation_error: None,
                 show_only_modified: false,
-                copied_cell: None,
             },
         })
     }
@@ -402,16 +400,6 @@ impl DataTableView {
         self.state.validation_error = None;
     }
 
-    pub fn copy_cell_value(&mut self, row_idx: usize, col_idx: usize) {
-        if let Some(row) = self.rows.get(row_idx) {
-            if col_idx == 0 {
-                self.state.copied_cell = Some(row.id.to_string());
-            } else if let Some(cell) = row.cells.get(col_idx - 1) {
-                self.state.copied_cell = Some(cell.display.clone());
-            }
-        }
-    }
-
     pub fn duplicate_row(&mut self, row_idx: usize) -> anyhow::Result<()> {
         if let Some(row) = self.rows.get(row_idx) {
             self.db.duplicate_row(&self.table_name, row.id)?;
@@ -450,19 +438,6 @@ impl DataTableView {
 
     pub fn get_table_stats(&self) -> String {
         t!("Table.Stats.Total", count = self.total_rows).to_string()
-    }
-}
-
-impl DataTableView {
-    pub fn enable_features(
-        &self,
-        table: &mut ui::table::Table<Self>,
-        cx: &mut Context<ui::table::Table<Self>>,
-    ) {
-        table.col_fixed = true;
-        table.col_resizable = true;
-        table.sortable = true;
-        cx.notify();
     }
 }
 
