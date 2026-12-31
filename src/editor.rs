@@ -209,12 +209,12 @@ impl DataTableEditor {
 
                 // Defer adding the panel to avoid reentrant updates
                 window.defer(cx, move |window, cx| {
-                    _ = workspace.update(cx, |workspace, cx| {
+                    workspace.update(cx, |workspace, cx| {
                         let dock_area = workspace.dock_area();
 
                         // Get the first TabPanel from the center items
                         if let Some(tab_panel) = dock_area.read(cx).items().left_top_tab_panel(cx) {
-                            _ = tab_panel.update(cx, |tab_panel, cx| {
+                            tab_panel.update(cx, |tab_panel, cx| {
                                 tab_panel.add_panel(panel, window, cx);
                             });
                         }
@@ -236,7 +236,7 @@ impl DataTableEditor {
 
                 if self.open_tabs.is_empty() {
                     // Show welcome panel when no tabs
-                    let welcome_panel = cx.new(|cx| WelcomePanelWrapper::new(cx));
+                    let welcome_panel = cx.new(WelcomePanelWrapper::new);
 
                     workspace.initialize(
                         ui::dock::DockItem::tabs(
@@ -432,7 +432,7 @@ impl DataTableEditor {
         self.leave_cell(false, window, cx);
         if let Some(active_idx) = self.active_tab_idx {
             if let Some(tab) = self.open_tabs.get(active_idx) {
-                if let TabType::Table { view, name: _, .. } = &tab.tab_type {
+                if let TabType::Table { view, .. } = &tab.tab_type {
                     view.update(cx, |table, cx| {
                         if let Err(e) = table.delegate_mut().add_new_row() {
                             tracing::error!("Failed to add row: {}", e);
@@ -455,7 +455,7 @@ impl DataTableEditor {
         self.leave_cell(true, window, cx);
         if let Some(active_idx) = self.active_tab_idx {
             if let Some(tab) = self.open_tabs.get(active_idx) {
-                if let TabType::Table { view, name: _, .. } = &tab.tab_type {
+                if let TabType::Table { view, .. } = &tab.tab_type {
                     view.update(cx, |table, cx| {
                         let delegate = table.delegate_mut();
                         if let Some(selected_row) = delegate.state.selected_row {

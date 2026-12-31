@@ -20,11 +20,11 @@ impl BuiltinEditorProvider for TableEditorBuiltinProvider {
     }
 
     fn file_types(&self) -> Vec<FileTypeDefinition> {
-        crate::TableEditorPlugin::default().file_types()
+        crate::TableEditorPlugin.file_types()
     }
 
     fn editors(&self) -> Vec<EditorMetadata> {
-        crate::TableEditorPlugin::default().editors()
+        crate::TableEditorPlugin.editors()
     }
 
     fn can_handle(&self, editor_id: &EditorId) -> bool {
