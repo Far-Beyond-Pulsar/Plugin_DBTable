@@ -248,12 +248,12 @@ fn noted(conn: &Connection, tables: &[Arc<TableColumns>]) -> Result<Vec<RowChang
         inserted: bool,
         deleted: bool,
     }
-    let mut order: Vec<((usize, String), Noted)> = Vec::new();
-    let mut places: HashMap<(usize, String), usize> = HashMap::new();
+    let mut order: Vec<((i64, String), Noted)> = Vec::new();
+    let mut places: HashMap<(i64, String), usize> = HashMap::new();
     let mut log = conn.prepare("SELECT * FROM temp.pulsar_undo_log ORDER BY rowid")?;
     let mut entries = log.query([])?;
     while let Some(entry) = entries.next()? {
-        let row: (usize, String) = (entry.get(0)?, entry.get(1)?);
+        let row: (i64, String) = (entry.get(0)?, entry.get(1)?);
         let what: String = entry.get(2)?;
         let place = match places.get(&row) {
             Some(place) => *place,
@@ -274,6 +274,8 @@ fn noted(conn: &Connection, tables: &[Arc<TableColumns>]) -> Result<Vec<RowChang
     }
     let mut rows = Vec::new();
     for ((table, key), noted) in order {
+        // The number that `watch` gave the table's triggers.
+        let table = usize::try_from(table)?;
         let table = tables[table].clone();
         let key = split(&key);
         // The database's own trigger may have changed a new row before the

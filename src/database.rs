@@ -314,11 +314,11 @@ impl DatabaseManager {
 
     pub fn get_row_count(&self, table_name: &str) -> Result<usize> {
         let conn = self.connection.read();
-        let count: usize =
+        let count: i64 =
             conn.query_row(&format!("SELECT COUNT(*) FROM {}", table_name), [], |row| {
                 row.get(0)
             })?;
-        Ok(count)
+        Ok(usize::try_from(count)?)
     }
 
     pub fn fetch_rows(
@@ -343,6 +343,7 @@ impl DatabaseManager {
             table_name
         ))?;
 
+        let (limit, offset) = (i64::try_from(limit)?, i64::try_from(offset)?);
         let rows = stmt.query_map(params![limit, offset], |row| {
             let id: i64 = row.get(0)?;
             let mut cells = Vec::new();
