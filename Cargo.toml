@@ -21,10 +21,6 @@ ui      = { workspace = true }
 
 ui_common = { workspace = true }
 editor_task_queue = { workspace = true }
-ui_types_common = { workspace = true }
-
-# Engine dependencies
-engine_state = { workspace = true }
 
 # Utilities
 uuid = { workspace = true, features = ["serde"] }
@@ -38,14 +34,8 @@ anyhow = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
-# Async operations
-futures = { workspace = true }
-
 # Database
 rusqlite = { workspace = true }
-
-# Pin to satisfy both ui (^5) and gpui-ce (^5.3.5)
-open = { workspace = true }
 
 [dev-dependencies]
 # Headless tests drive the editor in a test window.
