@@ -47,6 +47,10 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 # Pin to satisfy both ui (^5) and gpui-ce (^5.3.5)
 open = "5.3.5"
 
+[dev-dependencies]
+# Headless tests drive the editor in a test window.
+gpui-ce = { workspace = true, features = ["test-support"] }
+
 [lints]
 workspace = true
 
