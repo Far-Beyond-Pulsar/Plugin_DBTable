@@ -524,8 +524,7 @@ impl DataTableEditor {
                         let delegate = table.delegate();
                         if let Some(selected_row) = delegate.state.selected_row {
                             if let Some(sql) = delegate.copy_row_as_insert(selected_row) {
-                                tracing::debug!("✓ Copied SQL: {}", sql);
-                                // TODO: Copy to clipboard when available
+                                cx.write_to_clipboard(ClipboardItem::new_string(sql));
                             }
                         }
                         cx.notify();
@@ -1055,6 +1054,24 @@ mod undo_tests {
         cx.simulate_keystrokes("down enter");
         cx.run_until_parked();
         assert_eq!(shown(&editor, cx), ["a", "b"]);
+    }
+
+    #[gpui::test]
+    fn copying_a_row_puts_its_sql_on_the_clipboard(cx: &mut TestAppContext) {
+        let (editor, cx) = open(cx);
+        let view = table(&editor, cx);
+        let sql = view.update(cx, |table, _| {
+            let rows = table.delegate_mut();
+            rows.state.selected_row = Some(1);
+            rows.copy_row_as_insert(1).expect("the row as SQL")
+        });
+        assert!(
+            sql.starts_with("INSERT INTO") && sql.contains("'b'"),
+            "{sql}"
+        );
+        editor.update(cx, |editor, cx| editor.copy_row_as_sql(cx));
+        let copied = cx.read_from_clipboard().and_then(|item| item.text());
+        assert_eq!(copied, Some(sql));
     }
 
     #[gpui::test]
