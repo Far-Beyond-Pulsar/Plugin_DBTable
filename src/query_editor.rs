@@ -576,7 +576,7 @@ impl QueryEditor {
             }
 
             let json = serde_json::to_string_pretty(&rows_json)?;
-            engine_fs::virtual_fs::write_file(std::path::Path::new(&filename), json.as_bytes())?;
+            engine_fs::virtual_fs::save_file(std::path::Path::new(&filename), json.as_bytes())?;
 
             tracing::info!("✓ Exported {} rows to {}", results.row_count, filename);
             anyhow::Ok(())
