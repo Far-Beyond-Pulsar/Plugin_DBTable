@@ -111,7 +111,7 @@ impl DataTableEditor {
         }
         this.database_path = Some(path.clone());
         this.unloaded = Some(Unloaded::Reading);
-        this.load = Some(cx.in_task(
+        this.load = Some(cx.try_in_task(
             TaskDescription::new(
                 t!("Table.Task.OpenDatabase").to_string(),
                 "table editor",
@@ -122,7 +122,7 @@ impl DataTableEditor {
                 ReadDatabase::read(path).map_err(|e| e.to_string())
             },
             |this: &mut Self, read, cx| {
-                match read {
+                match read.unwrap_or_else(|failed| Err(failed.to_string())) {
                     Ok(read) => {
                         let history = this.db.history.clone();
                         (this.db, this.available_tables) = read.into_manager(history);
