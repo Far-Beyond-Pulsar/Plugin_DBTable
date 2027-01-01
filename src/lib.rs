@@ -123,7 +123,6 @@ impl EditorPluginEditor for TableEditorPlugin {
     }
 }
 
-impl EditorPluginStatusbar for TableEditorPlugin {}
 impl EditorPluginAi for TableEditorPlugin {}
 impl EditorPluginComponents for TableEditorPlugin {
     fn component_definitions(&self) -> Vec<ComponentDefinition> {
