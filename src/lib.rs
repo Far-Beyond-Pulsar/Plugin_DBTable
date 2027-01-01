@@ -20,7 +20,6 @@ use plugin_editor_api::*;
 use std::sync::Arc;
 
 // Table Editor modules
-pub mod cell_editors;
 pub mod database;
 pub mod editor;
 pub mod query_editor;

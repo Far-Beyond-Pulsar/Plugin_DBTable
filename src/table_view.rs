@@ -8,20 +8,40 @@ use std::ops::Range;
 use ui::{
     input::{Escape, InputEvent, InputState, TextInput},
     table::{Column, ColumnSort, Table, TableDelegate},
-    ActiveTheme, StyledExt,
+    ActiveTheme, Sizable, StyledExt,
 };
 
 pub struct DataTableState {
     pub editing_cell: Option<(usize, usize)>, // (row_idx, col_idx)
-    pub selected_row: Option<usize>,
-    pub selected_rows: Vec<usize>, // Multi-select support
+    pub selected_rows: Vec<usize>,            // Multi-select support
     pub edit_input: Option<Entity<InputState>>,
     /// The text the edited cell started with; unchanged text is not written.
     pub edit_original: String,
     pub filter_text: String,
     pub validation_error: Option<String>,
     pub show_only_modified: bool,
-    pub copied_cell: Option<String>,
+}
+
+/// Runs a change to the rows, keeping the table's highlight on the row it was on, or clearing it
+/// if that row is gone.
+pub(crate) fn keeping_selection<R>(
+    table: &mut Table<DataTableView>,
+    cx: &mut Context<Table<DataTableView>>,
+    change: impl FnOnce(&mut DataTableView, &mut Context<Table<DataTableView>>) -> R,
+) -> R {
+    let selected = table
+        .selected_row()
+        .and_then(|row| table.delegate().row_id(row));
+    let result = change(table.delegate_mut(), cx);
+    let Some(id) = selected else {
+        return result;
+    };
+    match table.delegate().rows.iter().position(|row| row.id == id) {
+        Some(row) if table.selected_row() != Some(row) => table.set_selected_row(row, cx),
+        Some(_) => {}
+        None => table.clear_selection(cx),
+    }
+    result
 }
 
 pub struct DataTableView {
@@ -64,14 +84,12 @@ impl DataTableView {
             visible_range: 0..0,
             state: DataTableState {
                 editing_cell: None,
-                selected_row: None,
                 selected_rows: Vec::new(),
                 edit_input: None,
                 edit_original: String::new(),
                 filter_text: String::new(),
                 validation_error: None,
                 show_only_modified: false,
-                copied_cell: None,
             },
         })
     }
@@ -136,12 +154,12 @@ impl DataTableView {
                 if !matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
                     return;
                 }
-                let delegate = table.delegate_mut();
                 // A replaced input loses focus after its cell was committed.
-                if delegate.state.edit_input.as_ref() != Some(input) {
+                if table.delegate().state.edit_input.as_ref() != Some(input) {
                     return;
                 }
-                if let Err(e) = delegate.save_editing_cell(cx) {
+                if let Err(e) = keeping_selection(table, cx, |rows, cx| rows.save_editing_cell(cx))
+                {
                     tracing::error!("Failed to save the cell: {e}");
                 } else if matches!(event, InputEvent::PressEnter { .. }) {
                     // The input goes, and the editor's keys with it.
@@ -202,10 +220,9 @@ impl DataTableView {
         Ok(())
     }
 
-    /// Reads the table again after someone else or a step of undo wrote it, keeping the selection
-    /// and the cell being edited on the same rows. `true` if the columns changed.
+    /// Reads the table again after someone else or a step of undo wrote it, keeping the cell being
+    /// edited on the same row. `true` if the columns changed.
     pub fn refresh_in_place(&mut self) -> anyhow::Result<bool> {
-        let selected = self.state.selected_row.and_then(|row| self.row_id(row));
         let editing = self
             .state
             .editing_cell
@@ -235,7 +252,6 @@ impl DataTableView {
         }
 
         let at = |rows: &[RowData], id: i64| rows.iter().position(|row| row.id == id);
-        self.state.selected_row = selected.and_then(|id| at(&self.rows, id));
         self.state.selected_rows.clear();
         match editing.and_then(|(id, col)| at(&self.rows, id).map(|row| (row, col))) {
             Some(cell) if !columns_changed => self.state.editing_cell = Some(cell),
@@ -354,17 +370,12 @@ impl DataTableView {
         }
         self.cancel_edit();
 
-        let selected = self.state.selected_row.and_then(|row| self.row_id(row));
-        let read = if self.state.filter_text.is_empty() {
+        if self.state.filter_text.is_empty() {
             let loaded = self.rows.len().max(100);
             self.refresh_rows(0, loaded)
         } else {
             self.set_filter(self.state.filter_text.clone())
-        };
-        // The value may have put the row out of the filter, and others up.
-        self.state.selected_row =
-            selected.and_then(|id| self.rows.iter().position(|row| row.id == id));
-        read
+        }
     }
 
     /// Whether the cell being edited holds a value that cannot be written:
@@ -400,16 +411,6 @@ impl DataTableView {
         self.state.editing_cell = None;
         self.state.edit_input = None;
         self.state.validation_error = None;
-    }
-
-    pub fn copy_cell_value(&mut self, row_idx: usize, col_idx: usize) {
-        if let Some(row) = self.rows.get(row_idx) {
-            if col_idx == 0 {
-                self.state.copied_cell = Some(row.id.to_string());
-            } else if let Some(cell) = row.cells.get(col_idx - 1) {
-                self.state.copied_cell = Some(cell.display.clone());
-            }
-        }
     }
 
     pub fn duplicate_row(&mut self, row_idx: usize) -> anyhow::Result<()> {
@@ -453,19 +454,6 @@ impl DataTableView {
     }
 }
 
-impl DataTableView {
-    pub fn enable_features(
-        &self,
-        table: &mut ui::table::Table<Self>,
-        cx: &mut Context<ui::table::Table<Self>>,
-    ) {
-        table.col_fixed = true;
-        table.col_resizable = true;
-        table.sortable = true;
-        cx.notify();
-    }
-}
-
 impl TableDelegate for DataTableView {
     fn columns_count(&self, _: &App) -> usize {
         self.columns.len()
@@ -499,17 +487,9 @@ impl TableDelegate for DataTableView {
         &self,
         row_ix: usize,
         _: &mut Window,
-        cx: &mut Context<Table<Self>>,
+        _: &mut Context<Table<Self>>,
     ) -> Stateful<Div> {
-        let is_selected = self.state.selected_row == Some(row_ix);
-        div()
-            .id(row_ix)
-            .cursor_pointer()
-            .on_click(cx.listener(move |table, _, _, cx| {
-                table.delegate_mut().state.selected_row = Some(row_ix);
-                cx.notify();
-            }))
-            .when(is_selected, |this| this.bg(cx.theme().accent.opacity(0.1)))
+        div().id(row_ix).cursor_pointer()
     }
 
     fn render_td(
@@ -558,18 +538,17 @@ impl TableDelegate for DataTableView {
                                     .border_color(if has_error {
                                         cx.theme().red
                                     } else {
-                                        cx.theme().accent
+                                        cx.theme().ring
                                     })
                                     .rounded_sm()
                                     .overflow_hidden()
                                     .child(
                                         TextInput::new(edit_input)
-                                            .w_full()
-                                            .h_full()
+                                            .xsmall()
+                                            .appearance(false)
+                                            .size_full()
                                             .text_sm()
-                                            .px_2()
-                                            .py_1()
-                                            .border_0(),
+                                            .px_1p5(),
                                     ),
                             )
                             .when_some(self.state.validation_error.as_ref(), |this, error| {
@@ -601,8 +580,9 @@ impl TableDelegate for DataTableView {
                     .text_sm()
                     .cursor_pointer()
                     .on_click(cx.listener(move |table, _, window, cx| {
-                        let delegate = table.delegate_mut();
-                        delegate.start_edit_cell(row_ix, col_ix, window, cx);
+                        keeping_selection(table, cx, |rows, cx| {
+                            rows.start_edit_cell(row_ix, col_ix, window, cx)
+                        });
                         cx.notify();
                     }))
                     .hover(|this| this.bg(cx.theme().muted.opacity(0.5)))

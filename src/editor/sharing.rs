@@ -9,7 +9,7 @@ use ui::collab::{ModelShare, SharedModel};
 use ui::table::Table;
 
 use super::{DataTableEditor, TabType};
-use crate::table_view::DataTableView;
+use crate::table_view::{keeping_selection, DataTableView};
 
 impl SharedModel for DataTableEditor {
     fn shared_file(&self, _cx: &App) -> Option<PathBuf> {
@@ -82,7 +82,7 @@ impl DataTableEditor {
         for tab in &self.open_tabs {
             match &tab.tab_type {
                 TabType::Table { view, .. } => view.update(cx, |table, cx| {
-                    match table.delegate_mut().refresh_in_place() {
+                    match keeping_selection(table, cx, |rows, _| rows.refresh_in_place()) {
                         Ok(true) => table.refresh(cx),
                         Ok(false) => {}
                         Err(e) => tracing::error!("Failed to refresh rows: {e}"),
