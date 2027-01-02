@@ -1,3 +1,5 @@
+#![cfg_attr(test, expect(clippy::disallowed_methods))]
+
 use crate::reflection::TypeSchema;
 use crate::undo::{self, RowEdit};
 use anyhow::{anyhow, Result};

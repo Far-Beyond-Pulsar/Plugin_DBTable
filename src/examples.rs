@@ -2,6 +2,8 @@
 //! `.sqlite3`), provided read-only into every project under the plugin's
 //! folder at `examples/`.
 
+#![cfg_attr(test, expect(clippy::disallowed_methods))]
+
 use std::sync::Arc;
 
 use engine_fs::{EmbeddedFile, FolderSource, MemoryFolder, PluginFolder};
