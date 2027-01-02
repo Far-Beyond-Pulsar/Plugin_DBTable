@@ -207,7 +207,7 @@ mod tests {
 
         let keys = db.execute_query("PRAGMA foreign_key_list(pet)").unwrap();
         assert_eq!(keys.len(), 2);
-        assert!(keys.iter().all(|key| key[2].value == Value::from("owner")));
+        assert!(keys.iter().all(|key| key[2].value == "owner"));
 
         let owner = db.insert_row("owner", vec![Value::from("Sam")]).unwrap();
         db.insert_row("pet", vec![owner.into(), Value::Null, 3.into()])
